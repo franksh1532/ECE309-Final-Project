@@ -1,3 +1,105 @@
+// =========================================================================
+// File: test_final.cpp
+// Path: tests/final/test_final.cpp
+//
+// Description: 
+// Final test suite for ECE 309 project, containing the 20 required test 
+// cases for the project.
+//
+// =========================================================================
+
+
+
+
+
+
+// ==============================================================================================
+// ==============================================================================================
+//                       --- TESTS: Table of Contents/Summary ---
+//
+// TODO: write better summaries (I wanna make this a TOC of sorts)
+// TODO: write "titles" or identifying names for the examples, then follow with their description
+//
+//
+//  --- Memory ---
+// 1. items come back smallest first, duplicates included
+// 2. the least recently USED entry is evicted, and get() counts as a use
+// 3. removing a node with two children keeps the tree sorted,
+//    keeps every other record, and lowers size() by exactly one
+// 4. 'the worked example in spec §4.4." REWRITE THIS !!
+//
+//  --- Policy ---
+// 5. the sliding window; A request exactly `window` seconds
+//    after an allowed one no longer counts it
+// 6. first Deny wins and later policies are not asked; with no
+//    Deny, the FIRST Ask is returned unchanged
+//
+//  --- Skills ---
+// 7. post-order load order, and a cycle message that lists
+//    only the nodes still on the DFS path (b is already finished)
+// 8. rank by number of distinct query words; ties go to the
+//    smaller doc id
+//
+//
+//
+//
+//  --- Heap and top-k ---
+//  9. top()/pop() both reject empty heap
+// 10. single node, clear, and reuse
+// 11. top-k with zero, one, normal, and oversized k values
+// 12. reverse comparator (largest at root)
+// 13. custom comparator for records without operator
+// 14. count comparator calls rather than relying on machine dependent speed
+// 15. ensure that the heap maintains the correct order after multiple insertions and deletions
+// ==============================================================================================
+// ==============================================================================================
+
+
+
+#include "../mini_test.h"
+#include "../test_helpers.h"
+
+#include "memory/context_builder.h"
+#include "memory/memory_index.h"
+#include "memory/memory_store.h"
+#include "policy/policies.h"
+#include "policy/policy_chain.h"
+#include "skills/dep_graph.h"
+#include "skills/skill_catalog.h"
+#include "skills/skill_index.h"
+#include "util/lru_cache.h"
+#include "util/min_heap.h"
+
+// additional includes added here
+#include <algorithm>    // added
+#include <chrono>       // added
+#include <cstdio>       // added
+#include <cstdint>
+#include <functional>   // added
+#include <random>       // added
+#include <stdexcept>    // added
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector> 
+
+
+
+
+
+
+
+
+
+
+
+// ##############
+// TODO: delete this course provided commented section before submission
+// TODO: write proper comment headers/descriptions for some example test cases
+// TODO: improve spacing of the example test cases for readability
+
+
+
 // tests/final/test_final.cpp — YOUR TEST SUITE (spec §8).
 //
 // You need at least 20 tests. The 8 examples below are given and count:
@@ -24,25 +126,8 @@
 // write_skill, FixedPolicy, ScriptedConfirmer, LinesInput, StringOutput,
 // parse_ok, args1. ManualClock is in policy/policy.h.
 
-#include "../mini_test.h"
-#include "../test_helpers.h"
 
-#include "memory/context_builder.h"
-#include "memory/memory_index.h"
-#include "memory/memory_store.h"
-#include "policy/policies.h"
-#include "policy/policy_chain.h"
-#include "skills/dep_graph.h"
-#include "skills/skill_catalog.h"
-#include "skills/skill_index.h"
-#include "util/lru_cache.h"
-#include "util/min_heap.h"
-
-#include <cstdint>
-#include <memory>
-#include <string>
-#include <utility>
-#include <vector>
+  
 
 // =========================================================================
 // Memory — 4 examples
@@ -189,8 +274,298 @@ TEST(index_ranking_and_ties) {
     CHECK_EQ(*ix.postings("numbers"), (std::vector<std::size_t>{0, 1}));
 }
 
+
+
+
+
+
+
+
+
+
+
+
+// -----------------------------
+
+
+
+
+
+
+
+
+
+
+
+
+// ==============================================================================================
+// ==============================================================================================
+//                       --- TESTS: Table of Contents/Summary ---
+//
+// TODO: write better summaries (I wanna make this a TOC of sorts)
+// TODO: write "titles" or identifying names for the examples, then follow with their description
+//
+//
+//  --- Memory ---
+// 1. items come back smallest first, duplicates included
+// 2. the least recently USED entry is evicted, and get() counts as a use
+// 3. removing a node with two children keeps the tree sorted,
+//    keeps every other record, and lowers size() by exactly one
+// 4. 'the worked example in spec §4.4." REWRITE THIS !!
+//
+//  --- Policy ---
+// 5. the sliding window; A request exactly `window` seconds
+//    after an allowed one no longer counts it
+// 6. first Deny wins and later policies are not asked; with no
+//    Deny, the FIRST Ask is returned unchanged
+//
+//  --- Skills ---
+// 7. post-order load order, and a cycle message that lists
+//    only the nodes still on the DFS path (b is already finished)
+// 8. rank by number of distinct query words; ties go to the
+//    smaller doc id
+//
+//
+//
+//
+//  --- Heap and top-k ---
+//  9. top()/pop() both reject empty heap
+// 10. single node, clear, and reuse
+// 11. top-k with zero, one, normal, and oversized k values
+// 12. std::greater reverses the ordering so that the largest number is now 
+//     at the root
+// 13. custom records have no operator<, the supplied lambda defines the order
+// 14. compare top_k against a full sort using the same random input;
+//     design log requires these measurements: 100,000 numbers, k = 10 (spec 8)
+// 15. count comparator calls rather than relying on machine dependent speed
+//
+// ==============================================================================================
+// ==============================================================================================
+
+
+
+
+
+
 // =========================================================================
-// Your tests (at least 12 more). Spec §8 lists what they must cover.
+//
+//                    --- HEAP AND TOP-K: 6 TESTS --- 
+//
 // =========================================================================
+
+
+
+// ==========================================================
+//  TEST 9
+//  - top() and pop() must both REJECT an empty heap
+// ==========================================================
+TEST(heap_empty_exceptions){
+    MinHeap<int> h;
+
+    CHECK(h.empty());
+
+    CHECK_THROWS(h.top(), std::out_of_range);
+    CHECK_THROWS(h.pop(), std::out_of_range);
+}
+
+
+
+// ==========================================================
+//  TEST 10
+//  - test a single node, clearing the heap, and using it
+//    again
+// ==========================================================
+TEST(heap_single_clear_reuse){
+    MinHeap<int> h;
+
+    h.push(42);
+
+    CHECK_EQ(h.pop(), 42);
+    CHECK(h.empty());
+
+    h.push(9);
+    h.push(-3);
+
+    h.clear();
+
+    CHECK_EQ(h.size(), std::size_t{0});
+
+    h.push(7);
+    h.push(2);
+
+    CHECK_EQ(h.pop(), 2);
+    CHECK_EQ(h.pop(), 7);
+
+    CHECK(h.empty());
+}
+
+
+
+
+
+// ==========================================================
+//  TEST 11
+//  - check top-k with zero, one, normal, and oversized k values
+// ==========================================================
+TEST(heap_top_k_boundaries){
+
+    const std::vector<int> items{5, 1, 9, 3, 7, 9};
+
+    CHECK(top_k(items, 0).empty());
+    CHECK(top_k(std::vector<int>{}, 3).empty());
+
+    CHECK_EQ(top_k(items, 1), (std::vector<int>{9}));
+    CHECK_EQ(top_k(items, 3), (std::vector<int>{9, 9, 7}));
+    CHECK_EQ(top_k(items, items.size()), (std::vector<int>{9, 9, 7, 5, 3, 1}));
+    CHECK_EQ(top_k(items, 20), (std::vector<int>{9, 9, 7, 5, 3, 1}));
+}
+
+
+// ==========================================================
+//  TEST 12
+//  - std::greater reverses the ordering so that the largest number is now 
+//    at the root
+// ==========================================================
+TEST(heap_reverse_comparator){
+    MinHeap<int, std::greater<int>> h;
+
+    for (int x : {3, 8, -1, 8, 2}){
+        h.push(x);
+    }
+
+    std::vector<int> got;
+
+    while (!h.empty()){
+        got.push_back(h.pop());
+    }
+
+    CHECK_EQ(got, (std::vector<int>{8, 8, 3, 2, -1}));
+    CHECK_EQ(top_k(std::vector<int>{3, 8, -1, 2}, 2, std::greater<int>{}), (std::vector<int>{-1, 2}));
+}
+
+
+
+// ==========================================================
+//  TEST 13
+//  - custom records have no operator<
+//  - the supplied lambda defines the order
+// ==========================================================
+TEST(heap_custom_comparator){
+    struct Scored{
+        int score;
+        int id;
+    };
+
+    const bool newer_first = true;
+
+    auto less = [newer_first](const Scored& a, const Scored& b){
+
+        if (a.score != b.score){
+            return a.score < b.score;
+        }
+
+        // when scores tie larger id ranks higher
+        return newer_first ? a.id < b.id : a.id > b.id;
+    };
+
+    const std::vector<Scored> items{{3, 1}, {1, 2}, {3, 4}, {2, 3}};
+    MinHeap<Scored, decltype(less)> h(less);
+
+    for (const auto& item : items){
+        h.push(item);
+    }
+
+    CHECK_EQ(h.top().id, 2);
+    CHECK_EQ(h.pop().id, 2);
+    CHECK_EQ(h.top().id, 3);
+
+    const auto best = top_k(items, 2, less);
+
+    REQUIRE(best.size() == 2);
+
+    CHECK_EQ(best[0].id, 4);
+    CHECK_EQ(best[1].id, 1);
+}
+
+
+// ==========================================================
+//  TEST 14
+//  - compare top_k against a full sort using the same random 
+//    input
+//  - design log requires these measurements: 100,000 numbers, 
+//    k = 10 (spec 8)
+// ==========================================================
+TEST(heap_top_k_random_timing){
+    constexpr std::size_t n = 100000;
+    constexpr std::size_t k = 10;
+
+    std::mt19937 rng(309);  // fixed seed makes the input reproducible
+    std::uniform_int_distribution<int> dist(-1000000, 1000000);
+    std::vector<int> items;
+
+    items.reserve(n);
+    for (std::size_t i = 0; i < n; ++i){
+        items.push_back(dist(rng));
+    }
+
+    // copy the same input before timing the full sort
+    std::vector<int> sorted = items;
+
+    using Clock = std::chrono::steady_clock;
+
+    const auto heap_start = Clock::now();
+    const auto best = top_k(items, k);
+    const auto heap_end = Clock::now();
+
+    const auto sort_start = Clock::now();
+
+    std::sort(sorted.begin(), sorted.end(), std::greater<int>{});
+
+    const auto sort_end = Clock::now();
+
+    sorted.resize(k);  // keep only the first k items of the sorted result
+
+    const double heap_ms = std::chrono::duration<double, std::milli>(heap_end - heap_start).count();
+    const double sort_ms = std::chrono::duration<double, std::milli>(sort_end - sort_start).count();
+
+    std::printf("    [measurement] n=%zu, k=%zu: top_k = %.3f ms; full sort = %.3f ms\n", n, k, heap_ms, sort_ms);
+    CHECK_EQ(best, sorted);
+}
+
+// ==========================================================
+//  TEST 15
+//  - count comparator calls rather than relying on 
+//    machine dependent speed
+// ==========================================================
+TEST(heap_top_k_bounded_comparisons){
+    constexpr std::size_t n = 100000;
+    
+    std::mt19937 rng(310);
+    std::uniform_int_distribution<int> dist(-1000000, 1000000);
+    std::vector<int> items;
+    
+    items.reserve(n);
+
+    for (std::size_t i = 0; i < n; ++i){
+        items.push_back(dist(rng));
+    }
+
+    std::size_t comparisons = 0;
+
+    auto less = [&comparisons](int a, int b){
+        ++comparisons;
+        return a < b;
+    };
+
+    const auto best = top_k(items, 10, less);
+
+    std::sort(items.begin(), items.end(), std::greater<int>{});
+    items.resize(10);
+
+    CHECK_EQ(best, items);
+    CHECK(comparisons < 3 * n);  // generous bound for this fixed small-k workload
+}
+
+
 
 int main(int argc, char** argv) { return mt::run_all(argc, argv); }
