@@ -3,7 +3,7 @@
 // Path: tests/final/test_final.cpp
 //
 // Description: 
-// Final test suite for ECE 309 project, containing the 20 required test 
+// Final test suite for ECE 309 project, containing at least 20 required test
 // cases for the project.
 //
 // =========================================================================
@@ -16,7 +16,6 @@
 // ==============================================================================================
 // ==============================================================================================
 //                       --- TESTS: Table of Contents/Summary ---
-//
 //
 // TODO: write better summaries (I wanna make this a TOC of sorts)
 // TODO: write "titles" or identifying names for the examples, then follow with their description
@@ -50,8 +49,16 @@
 // 11. top-k with zero, one, normal, and oversized k values
 // 12. reverse comparator (largest at root)
 // 13. custom comparator for records without operator
-// 14. count comparator calls rather than relying on machine dependent speed
-// 15. ensure that the heap maintains the correct order after multiple insertions and deletions
+// 14. compare top_k against full sort and print required timing measurements
+// 15. count comparator calls rather than relying on machine dependent speed
+//
+//  --- LRU cache ---
+// 16. get refreshes recency, contains does not, and stats are accurate
+// 17. update a cached value without eviction or a size change
+// 18. zero capacity, misses, and no evictions
+// 19. single-node capacity, eviction, erase and reuse
+// 20. erase head, middle, tail, and last node
+// 21. clear, preserve stats, and reuse
 // ==============================================================================================
 // ==============================================================================================
 
@@ -340,6 +347,14 @@ TEST(index_ranking_and_ties) {
 //     design log requires these measurements: 100,000 numbers, k = 10 (spec 8)
 // 15. count comparator calls rather than relying on machine dependent speed
 //
+//  --- LRU cache ---
+// 16. get refreshes recency, contains does not, and stats are accurate
+// 17. update a cached value without eviction or a size change
+// 18. zero capacity, misses, and no evictions
+// 19. single-node capacity, eviction, erase and reuse
+// 20. erase head, middle, tail, and last node
+// 21. clear, preserve stats, and reuse
+//
 // ==============================================================================================
 // ==============================================================================================
 
@@ -350,7 +365,7 @@ TEST(index_ranking_and_ties) {
 
 // =========================================================================
 //
-//                    --- HEAP AND TOP-K: 6 TESTS --- 
+//                    --- HEAP AND TOP-K: 7 ADDITIONAL TESTS --- 
 //
 // =========================================================================
 
@@ -565,6 +580,222 @@ TEST(heap_top_k_bounded_comparisons){
 
     CHECK_EQ(best, items);
     CHECK(comparisons < 3 * n);  // generous bound for this fixed small-k workload
+}
+
+
+
+// =========================================================================
+//
+//                    --- LRU CACHE: 6 ADDITIONAL TESTS ---
+//
+// =========================================================================
+
+
+
+// ==========================================================
+//  TEST 16
+//  - get refreshes the recency order and counts hits/misses
+//  - contains does not affect recency or statistics
+// ==========================================================
+TEST(lru_get_recency_and_stats){
+    LruCache<std::string, int> c(3);
+
+    c.put("a", 1);
+    c.put("b", 2);
+    c.put("c", 3);
+
+    // a middle node becomes the head when accessed
+    const int* value = c.get("b");
+    REQUIRE(value != nullptr);
+    CHECK_EQ(*value, 2);
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<std::string>{"b", "c", "a"}));
+
+    // checking for a key does not make it more recent
+    CHECK(c.contains("a"));
+    CHECK(!c.contains("missing"));
+
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<std::string>{"b", "c", "a"}));
+    CHECK_EQ(c.stats().hits, std::size_t{1});
+    CHECK_EQ(c.stats().misses, std::size_t{0});
+
+    // a missing key must not be inserted into the map
+    CHECK(c.get("missing") == nullptr);
+    CHECK_EQ(c.size(), std::size_t{3});
+    CHECK_EQ(c.stats().misses, std::size_t{1});
+
+    c.put("d", 4);  // "a" is still the least recently used
+    CHECK(!c.contains("a"));
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<std::string>{"d", "b", "c"}));
+    CHECK_EQ(c.stats().evictions, std::size_t{1});
+}
+
+
+
+// ==========================================================
+//  TEST 17
+//  - update an existing key without eviction or size changes
+//  - updating a value also moves its node to the head
+// ==========================================================
+TEST(lru_update_existing_key){
+    LruCache<int, std::string> c(2);
+
+    c.put(1, "old");
+    c.put(2, "second");
+    c.put(1, "new");  // cache is full, but this key already exists
+
+    CHECK_EQ(c.size(), std::size_t{2});
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{1, 2}));
+    CHECK_EQ(c.stats().evictions, std::size_t{0});
+    CHECK_EQ(c.stats().hits, std::size_t{0});
+    CHECK_EQ(c.stats().misses, std::size_t{0});
+
+    const std::string* value = c.get(1);
+    REQUIRE(value != nullptr);
+    CHECK_EQ(*value, std::string("new"));
+
+    c.put(3, "third");  // key 2, not the updated key 1, is evicted
+    CHECK(!c.contains(2));
+
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{3, 1}));
+    CHECK_EQ(c.stats().evictions, std::size_t{1});
+}
+
+
+
+// ==========================================================
+//  TEST 18
+//  - capacity zero must never store or evict anything
+//  - all get calls count as misses
+// ==========================================================
+TEST(lru_zero_capacity){
+    LruCache<int, int> c(0);
+
+    c.put(1, 10);
+    c.put(2, 20);
+
+    CHECK_EQ(c.capacity(), std::size_t{0});
+    CHECK_EQ(c.size(), std::size_t{0});
+    CHECK(c.keys_mru_to_lru().empty());
+    
+    CHECK(!c.contains(1));
+    CHECK(!c.erase(2));
+
+    CHECK(c.get(1) == nullptr);
+    CHECK(c.get(2) == nullptr);
+
+    CHECK_EQ(c.stats().hits, std::size_t{0});
+    CHECK_EQ(c.stats().misses, std::size_t{2});
+    CHECK_EQ(c.stats().evictions, std::size_t{0});
+
+    c.clear();  // clearing an empty cache must also be safe
+    CHECK_EQ(c.stats().misses, std::size_t{2});
+}
+
+
+
+// ==========================================================
+//  TEST 19
+//  - capacity one means the same node is both head and tail
+//  - replace, erase, and reuse the single-node cache
+// ==========================================================
+TEST(lru_single_capacity){
+    LruCache<int, int> c(1);
+
+    c.put(1, 10);
+    c.put(1, 11);  // update, not eviction
+    const int* updated = c.get(1);
+    REQUIRE(updated != nullptr);
+    CHECK_EQ(*updated, 11);
+    CHECK_EQ(c.stats().evictions, std::size_t{0});
+
+    c.put(2, 20);  // evict the only existing node
+    CHECK(!c.contains(1));
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{2}));
+    CHECK_EQ(c.stats().evictions, std::size_t{1});
+
+    REQUIRE(c.erase(2));
+    CHECK_EQ(c.size(), std::size_t{0});
+    CHECK(c.keys_mru_to_lru().empty());
+
+    c.put(3, 30);  // head and tail must both be valid after reuse
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{3}));
+    const int* value = c.get(3);
+    REQUIRE(value != nullptr);
+    CHECK_EQ(*value, 30);
+    CHECK_EQ(c.stats().evictions, std::size_t{1});
+}
+
+
+
+// ==========================================================
+//  TEST 20
+//  - erase the head, a middle node, the tail, and the last node
+//  - check the list order after each removal
+// ==========================================================
+TEST(lru_erase_positions){
+    LruCache<int, int> c(5);
+
+    for (int key = 1; key <= 5; ++key){
+        c.put(key, key * 10);
+    }
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{5, 4, 3, 2, 1}));
+
+    REQUIRE(c.erase(5));  // head
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{4, 3, 2, 1}));
+    REQUIRE(c.erase(3));  // middle
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{4, 2, 1}));
+    REQUIRE(c.erase(1));  // tail
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{4, 2}));
+
+    CHECK(!c.erase(3));  // already removed
+    CHECK(!c.contains(5));
+    CHECK(!c.contains(3));
+    CHECK(!c.contains(1));
+    CHECK_EQ(c.size(), std::size_t{2});
+
+    REQUIRE(c.erase(4));
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{2}));
+    REQUIRE(c.erase(2));  // last node
+    CHECK(c.keys_mru_to_lru().empty());
+    CHECK_EQ(c.size(), std::size_t{0});
+    CHECK_EQ(c.stats().evictions, std::size_t{0});
+}
+
+
+
+// ==========================================================
+//  TEST 21
+//  - clear frees every node but keeps the accumulated stats
+//  - repeated clear and subsequent reuse must both be safe
+// ==========================================================
+TEST(lru_clear_and_reuse){
+    LruCache<std::string, int> c(2);
+
+    c.put("a", 1);
+    c.put("b", 2);
+    REQUIRE(c.get("a") != nullptr);  // one hit
+    CHECK(c.get("missing") == nullptr);  // one miss
+    c.put("c", 3);  // one eviction
+
+    c.clear();
+    c.clear();  // clearing twice must not double free any nodes
+
+    CHECK_EQ(c.size(), std::size_t{0});
+    CHECK_EQ(c.capacity(), std::size_t{2});
+    CHECK(c.keys_mru_to_lru().empty());
+    CHECK(!c.contains("a"));
+    CHECK(!c.contains("c"));
+    CHECK_EQ(c.stats().hits, std::size_t{1});
+    CHECK_EQ(c.stats().misses, std::size_t{1});
+    CHECK_EQ(c.stats().evictions, std::size_t{1});
+
+    c.put("x", 10);
+    c.put("y", 20);
+    c.put("z", 30);  // verify eviction still works after clear
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<std::string>{"z", "y"}));
+    CHECK_EQ(c.stats().evictions, std::size_t{2});
+    CHECK_EQ(c.stats().hits, std::size_t{1});
+    CHECK_EQ(c.stats().misses, std::size_t{1});
 }
 
 
