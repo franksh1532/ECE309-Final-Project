@@ -3,16 +3,15 @@
 // Path: src/memory/memory_index.cpp
 //
 // Description:
-// Manual binary search tree for memory records ordered by numeric id.
+// Manual binary search tree for memory records ordered by numeric id
 // Implements insertion/search/removal/traversal/height/cleanup
 //
 // =========================================================================
 
 #include "memory/memory_index.h"
 
-// includes added for utility functions
-#include <algorithm>    // added
-#include <utility>      // added
+#include <algorithm>
+#include <utility>
 
 
 
@@ -21,7 +20,6 @@
 MemoryIndex::~MemoryIndex(){
     clear();  // free all allocated nodes when the tree is destroyed
 }
-
 
 bool MemoryIndex::insert(MemoryRecord rec){
     // link points to the pointer that leads to the current node
@@ -48,7 +46,6 @@ bool MemoryIndex::insert(MemoryRecord rec){
     return true;
 }
 
-
 const MemoryRecord* MemoryIndex::find(std::uint64_t id) const{
     const Node* node = root_;
 
@@ -69,12 +66,9 @@ const MemoryRecord* MemoryIndex::find(std::uint64_t id) const{
     return nullptr;  // reached an empty child without finding the id
 }
 
-
-
-
 bool MemoryIndex::remove(std::uint64_t id){
     // track the actual pointer that leads to the node being removed
-    // this allows us to change a parent's child pointer OR root_ directly
+    // this allows changing a parent's child pointer OR root_ directly
     Node** link = &root_;
 
     while (*link != nullptr && (*link)->rec.id != id){
@@ -93,20 +87,20 @@ bool MemoryIndex::remove(std::uint64_t id){
 
     Node* node = *link;
 
-    // case 1 - leaf node (no children)
+    // CASE 1: leaf node (no children)
     if (node->left == nullptr && node->right == nullptr){
         *link = nullptr;
         delete node;
     }
 
-    // case 2 - one child; replace the node with its only child
+    // CASE 2: 1 child, replace the node with its only child
     else if (node->left == nullptr || node->right == nullptr){
         *link = (node->left != nullptr) ? node->left : node->right;
         delete node;
     }
-    // case 3 - two children; use the IN-ORDER successor
+    // CASE 3: 2 children, use the IN-ORDER successor
     else{
-        // the successor is the smallest id in the right subtree
+        // the successor is the smallest id in the RIGHT subtree
         Node** successor_link = &node->right;
         while ((*successor_link)->left != nullptr){
             successor_link = &(*successor_link)->left;
@@ -125,21 +119,17 @@ bool MemoryIndex::remove(std::uint64_t id){
     return true;
 }
 
-
 std::size_t MemoryIndex::size() const noexcept{
     return count_;
 }
-
 
 std::size_t MemoryIndex::height() const{
     return height_of(root_);
 }
 
-
 void MemoryIndex::for_each_in_order(const std::function<void(const MemoryRecord&)>& fn) const{
     in_order(root_, fn);
 }
-
 
 void MemoryIndex::clear(){
     destroy(root_);  // delete all nodes, including the root
@@ -148,11 +138,15 @@ void MemoryIndex::clear(){
 }
 
 
+
+
+
+
 // =========================================================================
 //  PRIVATE HELPER FUNCTIONS
 // =========================================================================
 
-// post-order traversal - delete both children before deleting their parent
+// post-order traversal: delete both children before deleting their parent
 void MemoryIndex::destroy(Node* node){
     if (node == nullptr){
         return;
@@ -162,7 +156,6 @@ void MemoryIndex::destroy(Node* node){
     destroy(node->right);
     delete node;
 }
-
 
 // height counts nodes, not edges (empty = 0, leaf = 1)
 std::size_t MemoryIndex::height_of(const Node* node){
@@ -174,8 +167,7 @@ std::size_t MemoryIndex::height_of(const Node* node){
     return 1 + std::max(height_of(node->left), height_of(node->right));
 }
 
-
-// in-order traversal - visit smaller ids -> then current id -> then larger ids
+// in-order traversal: visit smaller ids -> then current id -> then larger ids
 void MemoryIndex::in_order(const Node* node, const std::function<void(const MemoryRecord&)>& fn){
     if (node == nullptr){
         return;

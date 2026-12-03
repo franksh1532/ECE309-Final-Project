@@ -1,3 +1,8 @@
 TEMP TODOS:
-- organize + add some more descriptive comments for test_final.cpp
 - create a proper README description
+
+- check all files for proper headers + descriptions
+
+- perform final cleanup/commenting on test suite for manual review
+
+- design log as a whole (i hate writing.)

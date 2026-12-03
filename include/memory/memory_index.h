@@ -2,28 +2,13 @@
 // File: memory_index.h
 // Path: include/memory/memory_index.h
 //
-// Description: Binary search tree of memory records keyed by id  
-// 
+// Description: Binary search tree of memory records keyed by id
+//
 // =========================================================================
 
-
-// TODO: remove the provided comments, clean up/organize my own
-
-// YOU IMPLEMENT (src/memory/memory_index.cpp). Spec §4.3.
-//
-// A binary search tree of memory records, keyed by id. The provided
-// MemoryStore uses it for remember (insert), forget (remove), and
-// list_memories (in-order traversal).
-//
-// Rules: write the BST yourself with Node pointers. Do NOT use std::map,
-// std::set, std::unordered_map, or any other associative container, and do
-// not keep the records in a sorted std::vector. The tree does not need to be
-// balanced (balancing it as an AVL tree is the bonus, spec §9).
-//
-// The PUBLIC interface is fixed. The PRIVATE section is yours.
-
-
-
+// MemoryStore uses this unbalanced, pointer based BST for remember, forget, and ordered listing (specification 4.3.)
+// The public API is fixed 
+// Helpers operate on individual subtrees
 
 #pragma once
 #include <cstddef>
@@ -36,6 +21,7 @@ struct MemoryRecord {
     std::string   text;
 };
 
+
 class MemoryIndex {
     public:
         MemoryIndex() = default;
@@ -44,28 +30,29 @@ class MemoryIndex {
         MemoryIndex(const MemoryIndex&) = delete;
         MemoryIndex& operator=(const MemoryIndex&) = delete;
 
-        // Adds `rec`. Returns false (and changes nothing) if a record with the
-        // same id is already stored.
+        // adds `rec`
+        // returns false (and changes nothing) if a record with the same id is already stored
         bool insert(MemoryRecord rec);
 
-        // The record with this id, or nullptr. The pointer is valid until the
-        // next insert/remove/clear.
+        // the record with this id, or nullptr 
+        // the pointer is valid until the next insert/remove/clear
         const MemoryRecord* find(std::uint64_t id) const;
 
-        // Removes the record with this id. Returns false if there is none.
-        // Handles all three cases: leaf, one child, two children.
+        // removes the record with this id
+        // returns false if there is none
+        // handles all three cases: leaf, one child, two children
         bool remove(std::uint64_t id);
 
         std::size_t size() const noexcept;
 
-        // Number of nodes on the longest root-to-leaf path: 0 for an empty
-        // tree, 1 for a single node.
+        // number of nodes on the longest root to leaf path
+        // 0 for an empty tree, 1 for a single node
         std::size_t height() const;
 
-        // Calls fn on every record in ascending id order.
+        // calls fn on every record in ascending id order
         void for_each_in_order(const std::function<void(const MemoryRecord&)>& fn) const;
 
-        // Removes every record.
+        // removes every record
         void clear();
 
     private:
@@ -79,7 +66,6 @@ class MemoryIndex {
         Node* root_ = nullptr;
         std::size_t count_ = 0;
 
-        
         // recursive helpers operate on a subtree, NOT entire tree
         static void destroy(Node* node);
         static std::size_t height_of(const Node* node);

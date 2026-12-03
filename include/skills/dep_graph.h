@@ -3,11 +3,10 @@
 // Path: include/skills/dep_graph.h
 //
 // Description:
-// Defines a directed dependency graph using forward and reverse adjacency lists.
-// Supports 3 color DFS for: dependency ordering, cycle detection, missing
-// requirements, as well as reverse BFS for identifying dependent skills
+// Defines a directed dependency graph using forward & reverse adjacency lists
+// Supports 3 color DFS for dependency ordering/cycle detection/missing requirements 
+// as well as reverse BFS for identifying dependent skills
 // =========================================================================
-
 
 #pragma once
 #include <cstddef>
@@ -17,20 +16,20 @@
 
 class DepGraph {
 public:
-    // Adds a node. Returns false if it already exists.
+    // adds a node 
+    // returns false if it already exists
     bool add_node(const std::string& name);
 
-    // Adds the edge from -> to ("from requires to"). Returns false (and adds
-    // nothing) if `from` is not a node, or the same edge already exists.
-    // `to` does NOT need to be a node: a requirement on a skill that does
-    // not exist is allowed here and reported later by order_from().
+    // adds the edge from -> to ("from requires to"). 
+    // returns false (and adds nothing) if `from` is not a node, or the same edge already exists
+    // `to` does NOT need to be a node: a requirement on a skill that does not exist is allowed here and reported later by order_from()
     bool add_edge(const std::string& from, const std::string& to);
 
     bool        has_node(const std::string& name) const;
     std::size_t node_count() const noexcept;
 
-    // The direct requirements of `name`, in the order the edges were added.
-    // Empty for an unknown name.
+    // the direct requirements of `name`, in the order the edges were added
+    // empty for an unknown name
     const std::vector<std::string>& requirements(const std::string& name) const;
 
     // DEPTH-FIRST SEARCH. The load order for `root`: root and everything it
@@ -50,8 +49,7 @@ public:
     // reporting the FIRST problem the DFS meets. *out is unspecified.
     // Example: a requires b, b requires c, c requires a; order_from("a")
     // fails with "cycle: a -> b -> c -> a".
-    bool order_from(const std::string& root, std::vector<std::string>* out,
-                    std::string* error) const;
+    bool order_from(const std::string& root, std::vector<std::string>* out, std::string* error) const;
 
     // BREADTH-FIRST SEARCH over the edges REVERSED. Every skill that
     // requires `name` directly or indirectly ("what breaks if I delete
@@ -61,11 +59,7 @@ public:
     // cycles. Empty if nothing depends on it.
     std::vector<std::string> dependents(const std::string& name) const;
 
-
-
 // -------------
-
-
 
 private:
     // forward and reverse adjacency lists (edge order is preserved)
@@ -77,8 +71,5 @@ private:
     // black = finished
     enum class Color { White, Gray, Black };
 
-    bool dfs(const std::string& node,
-             std::unordered_map<std::string, Color>& color,
-             std::vector<std::string>& path,
-             std::vector<std::string>* out, std::string* error) const;
+    bool dfs(const std::string& node, std::unordered_map<std::string, Color>& color, std::vector<std::string>& path, std::vector<std::string>* out, std::string* error) const;
 };

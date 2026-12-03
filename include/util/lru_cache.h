@@ -3,33 +3,16 @@
 // Path: include/util/lru_cache.h
 //
 // Description:
-//   A manual implementation of an LRU (Least Recently Used) cache with fixed
-//   capacity. Provides O(1) expected time complexity for get() and put()
-//   operations using a combination of a hash map + doubly linked list.
-//
+//   Manual implementation of an LRU (Least Recently Used) cache with fixed
+//   capacity 
+//   Provides O(1) expected time complexity for get() and put()
+//   ops using a combo of a hash map + doubly linked list
 //
 // =========================================================================
 
-
-
-
-// Manual LRU cache implementation. Spec §4.2.
-//
-// A fixed-capacity cache that evicts the Least Recently Used entry.
-// Both get() and put() must be O(1) (expected), so it is built from two
-// structures that point at the same nodes:
-//
-//   std::unordered_map<Key, Node*>   finds a key's node in O(1)
-//   a doubly linked list of Nodes    keeps recency order:
-//        head_ = most recently used ... tail_ = least recently used
-//
-// Course rules for this file:
-//   * Write the doubly linked list yourself (Node with prev/next pointers,
-//     new/delete inside this class only). Do NOT use std::list, std::deque
-//     or std::forward_list (don't even #include their headers), or a
-//     std::vector you shift around (spec §7.3).
-//   * std::unordered_map is allowed (and expected) for the key -> Node* index.
-//   * No leaks, no double frees: ASan runs on every test.
+// head_ is the MOST recently used node
+// tail_ is the LEAST recently used
+// the hash map & list refer to the same allocated nodes (specification 4.2)
 
 #pragma once
 #include <cstddef>
@@ -47,20 +30,22 @@ class LruCache{
             std::size_t evictions = 0;   // put() removed the LRU entry to make room
         };
 
-        // A cache holding at most `capacity` entries. Capacity 0 is legal: such a
-        // cache never stores anything (every get() is a miss).
+        // a cache holding at most `capacity` entries 
+        // capacity 0 is legal: such a cache never stores anything (every get() is a miss)
         explicit LruCache(std::size_t capacity) : capacity_(capacity) {}
 
-        // Frees every node.
+        // frees every node
         ~LruCache() { clear(); }
 
-        // Copying a cache of raw-pointer nodes is not needed; forbid it.
+        // copying a cache of raw pointer nodes is not needed.. forbid it
         LruCache(const LruCache&) = delete;
         LruCache& operator=(const LruCache&) = delete;
 
-        // Hit: marks the entry most recently used, counts a hit, and returns a
-        //      pointer to its value (valid until the next put/erase/clear).
-        // Miss: counts a miss and returns nullptr.
+
+
+        // HIT: marks the entry most recently used, counts a hit, returns a
+        //      pointer to its value (valid until the next put/erase/clear)
+        // MISS: counts a miss & returns nullptr
         const Value* get(const Key& key){
             auto it = map_.find(key);  // look up the key without inserting anything
 
@@ -77,11 +62,9 @@ class LruCache{
             return &node->value;
         }
 
-        // Key present: replaces its value and marks it most recently used (no
-        //   eviction, no hit/miss counted).
-        // Key absent: if the cache is full, evicts the least recently used entry
-        //   (counting one eviction), then inserts the new entry as most recently
-        //   used. With capacity 0, does nothing.
+        // KEY PRESENT: replaces its value & marks it most recently used (no eviction no hit/miss counted)
+        // KEY ABSENT: if cache is full, evicts the least recently used entry (counting one eviction)
+        //              then inserts the new entry as most recently used (with capacity 0 does nothing)
         void put(const Key& key, Value value){
             // a cache with 0 capacity never stores anything
             if (capacity_ == 0){
@@ -111,7 +94,6 @@ class LruCache{
                 throw;
             }
 
-
             // if the cache was full, remove the least recently used node
             if (map_.size() > capacity_){
                 Node* victim = tail_;
@@ -123,18 +105,18 @@ class LruCache{
                 ++stats_.evictions;
             }
 
-
             push_front(node);  // the newly inserted entry is now the most recent
         }
 
-
-        // True if the key is cached. Does NOT change recency or stats.
+        // true if the key is cached 
+        // does NOT change recency or stats
         bool contains(const Key& key) const{
             // only check the map, don't change the list/statistics
             return map_.find(key) != map_.end();
         }
 
-        // Removes the key if present (not an eviction). Returns whether it was.
+        // removes the key if present (not an eviction) 
+        // returns whether it was
         bool erase(const Key& key){
             auto it = map_.find(key);
 
@@ -150,11 +132,10 @@ class LruCache{
             unlink(node);
             delete node;
 
-
             return true;  // manual removal is NOT an eviction
         }
 
-        // Removes every entry. Stats are kept.
+        // removes every entry; stats kept
         void clear(){
             map_.clear();  // the map only stores pointers.. not the nodes themselves
 
@@ -166,20 +147,17 @@ class LruCache{
                 node = next;
             }
 
-
             head_ = nullptr;
             tail_ = nullptr;
             // leave stats_/capacity_ unchanged
         }
 
-
-        
         std::size_t size() const noexcept { return map_.size(); }
         std::size_t capacity() const noexcept { return capacity_; }
         Stats       stats() const noexcept { return stats_; }
 
-        // Keys from most to least recently used, by walking the list from head_.
-        // Used by the tests to check your recency order.
+        // keys from most -> least recently used by walking the list from head_
+        // used by the tests to check recency order
         std::vector<Key> keys_mru_to_lru() const {
             std::vector<Key> out;
             for (Node* n = head_; n != nullptr; n = n->next) out.push_back(n->key);
@@ -215,7 +193,6 @@ class LruCache{
             node->next = nullptr;
         }
 
-
         // insert a detached node at the head (most recently used)
         void push_front(Node* node){
             node->prev = nullptr;
@@ -231,7 +208,6 @@ class LruCache{
             head_ = node;
         }
 
-
         // refresh recency without allocating a new node or changing the map
         void move_to_front(Node* node){
             if (node != head_){
@@ -239,7 +215,6 @@ class LruCache{
                 push_front(node);
             }
         }
-
 
         std::unordered_map<Key, Node*, Hash> map_;
         Node*       head_ = nullptr;

@@ -4,7 +4,7 @@
 //
 // Description:
 // Combine policies using the composite pattern, evaluate in insertion order
-// and return the most restrictive decision
+// & return the most restrictive decision
 // =========================================================================
 
 #include "policy/policy_chain.h"
@@ -22,7 +22,6 @@ bool PolicyChain::add(std::unique_ptr<Policy> child){
     // transfer ownership of the policy to the chain
     children_.push_back(std::move(child));
 
-
     return true;
 }
 
@@ -38,18 +37,21 @@ Decision PolicyChain::evaluate(const CommandRequest& req){
         return Decision::deny("no policies configured", name());
     }
 
+
     Decision result = Decision::allow("all policies allowed the command", name());
+
 
     // use a reference because unique_ptr cannot be copied
     for (const auto& child : children_){
         Decision d = child->evaluate(req);
 
-        // deny overrides everything, do not evaluate any later policies
+        // deny overrides everything.. do not evaluate any later policies
         if (d.kind == Decision::Kind::Deny){
             return d;
         }
 
-        // remember only the first Ask, continue in case a later policy denies
+        // remember only the first Ask
+        // continue in case later policy denies
         if (d.kind == Decision::Kind::Ask && result.kind == Decision::Kind::Allow){
             result = std::move(d);
         }

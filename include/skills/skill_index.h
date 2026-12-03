@@ -1,13 +1,13 @@
-// include/skills/skill_index.h
+// =========================================================================
+// File: skill_index.h
+// Path: include/skills/skill_index.h
 //
-// YOU IMPLEMENT (src/skills/skill_index.cpp). Spec §6.3.
-//
-// An INVERTED INDEX for keyword search: word -> list of document ids that
-// contain it (the "posting list"). Searching looks only at the posting lists
-// of the query's words instead of scanning every document.
-//
-// std::unordered_map and std::vector are allowed (and expected). Ranking
-// must use YOUR top_k() from util/min_heap.h, not a sort of all matches.
+// Description:
+// Defines the SkillIndex class and its inverted index structure
+// Maps unique words to document IDs & supports skill searching,
+// relevance scoring, top-k result ranking
+// =========================================================================
+
 
 #pragma once
 #include <cstddef>
@@ -39,7 +39,7 @@ public:
     std::vector<std::size_t> search(std::string_view query, std::size_t k) const;
 
 private:
-    // ===== YOUR REPRESENTATION GOES HERE =====
+    // each normalized word maps to its posting list of document IDs
     std::unordered_map<std::string, std::vector<std::size_t>> postings_;
 };
 

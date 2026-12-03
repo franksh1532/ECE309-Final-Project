@@ -3,16 +3,16 @@
 // Path: src/memory/context_builder.cpp
 //
 // Description:
-// Select conversation messages that fit within the context token budget,
-// use a min-heap to drop unprotected messages by role and age
+// Select conversation messages that fit within the context token budget
+// Use a min heap to drop unprotected messages by role/age
 //
 // =========================================================================
 
 #include "memory/context_builder.h"
 #include "util/min_heap.h"
 
-// added includes
-#include <utility>  // added
+#include <utility>
+
 
 
 ContextPlan select_context(const std::vector<ContextItem>& items, std::size_t budget, std::size_t keep_recent){
@@ -24,7 +24,7 @@ ContextPlan select_context(const std::vector<ContextItem>& items, std::size_t bu
         plan.total_tokens += item.tokens;
     }
 
- // initially mark every message as kept
+    // initially mark every message as kept
     std::vector<bool> keep(n, true);
 
     // only build the heap if the conversation exceeds the budget
@@ -36,17 +36,17 @@ ContextPlan select_context(const std::vector<ContextItem>& items, std::size_t bu
         const std::size_t recent_start = (keep_recent >= n) ? 0 : n - keep_recent;
 
         for (std::size_t i = 0; i < n; ++i){
-            // system, pinned, and recent messages must never be removed
+            // system, pinned and recent messages must never be removed
             if (items[i].role == Role::System || items[i].pinned || i >= recent_start){
                 continue;
             }
 
-            // pairs compare rank first, then index (oldest first)
+            // pairs compare rank 1st then index (oldest first)
             heap.push({drop_rank(items[i].role), i});
         }
 
-        // remove the lowest priority message until the token budget fits
-        // stop if only protected messages remain, even if still over budget
+        // remove the lowest prio message until the token budget fits
+        // stop if only protected messages remain (even if still over budget)
         while (plan.total_tokens > budget && !heap.empty()){
             const std::size_t i = heap.pop().second;
             keep[i] = false;

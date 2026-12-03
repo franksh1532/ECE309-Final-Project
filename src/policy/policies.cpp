@@ -11,7 +11,6 @@
 
 #include <utility>
 
-
 // allowlist: allow only an exact match with a listed program
 AllowlistPolicy::AllowlistPolicy(const std::vector<std::string>& programs) : programs_(programs.begin(), programs.end()) {}
 
@@ -24,11 +23,8 @@ Decision AllowlistPolicy::evaluate(const CommandRequest& req){
     return Decision::deny("'" + req.program + "' is not on the allowlist", name());
 }
 
-
 // patterns: check the entire command line for forbidden substrings
 ArgumentPatternPolicy::ArgumentPatternPolicy(std::vector<std::string> patterns) : patterns_(std::move(patterns)) {}
-
-
 
 Decision ArgumentPatternPolicy::evaluate(const CommandRequest& req){
     const std::string line = req.command_line();
@@ -40,15 +36,11 @@ Decision ArgumentPatternPolicy::evaluate(const CommandRequest& req){
         }
     }
 
-
     return Decision::allow("no forbidden patterns found", name());
 }
 
-
 // confirm: listed programs require user confirmation
 ConfirmPolicy::ConfirmPolicy(const std::vector<std::string>& programs) : programs_(programs.begin(), programs.end()) {}
-
-
 
 Decision ConfirmPolicy::evaluate(const CommandRequest& req){
     if (programs_.find(req.program) != programs_.end()){
@@ -58,11 +50,8 @@ Decision ConfirmPolicy::evaluate(const CommandRequest& req){
     return Decision::allow("confirmation not required", name());
 }
 
-
 // rate limit: keep only the timestamps of requests allowed in the current window
 RateLimitPolicy::RateLimitPolicy(std::size_t max_commands, double window_seconds, const Clock& clock) : max_(max_commands), window_(window_seconds), clock_(clock) {}
-
-
 
 Decision RateLimitPolicy::evaluate(const CommandRequest& req){
     (void)req;  // rate limiting depends on time, not the command contents
@@ -83,7 +72,6 @@ Decision RateLimitPolicy::evaluate(const CommandRequest& req){
     // record every request this policy allows, even if a later policy denies it
     times_.push(now);
 
-    
     return Decision::allow("within rate limit", name());
 }
 

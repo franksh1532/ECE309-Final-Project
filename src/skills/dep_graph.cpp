@@ -3,23 +3,26 @@
 // Path: src/skills/dep_graph.cpp
 //
 // Description:
-// Directed graph for skill dependencies. DFS determines dependency load
-// order/ BFS over reversed edges finds the skills that depend on a skill
+// Directed graph for skill dependencies
+// DFS determines dependency load order
+// BFS over reversed edges finds skills that depend on a given skill
 // =========================================================================
 
 #include "skills/dep_graph.h"
 
 // added includes
-#include <algorithm>    // added
+#include <algorithm>        // added
 #include <unordered_set>    // added
 #include <queue>            // added
 #include <utility>          // added
+
 
 
 bool DepGraph::add_node(const std::string& name){
     // create an empty requirements list if the node doesn't already exist
     return requires_.try_emplace(name).second;
 }
+
 
 
 bool DepGraph::add_edge(const std::string& from, const std::string& to){
@@ -53,8 +56,6 @@ std::size_t DepGraph::node_count() const noexcept{
 
 
 
-
-
 const std::vector<std::string>& DepGraph::requirements(const std::string& name) const{
     const auto it = requires_.find(name);
 
@@ -68,7 +69,6 @@ const std::vector<std::string>& DepGraph::requirements(const std::string& name) 
 
 
 
-
 bool DepGraph::order_from(const std::string& root, std::vector<std::string>* out, std::string* error) const{
 
     if (!has_node(root)){
@@ -76,7 +76,7 @@ bool DepGraph::order_from(const std::string& root, std::vector<std::string>* out
         return false;
     }
 
-    // start fresh for every traversal 
+    // start fresh for every traversal
     // absent color entries are white
     std::unordered_map<std::string, Color> color;
     std::vector<std::string> path;
@@ -84,6 +84,7 @@ bool DepGraph::order_from(const std::string& root, std::vector<std::string>* out
 
     return dfs(root, color, path, out, error);
 }
+
 
 
 bool DepGraph::dfs(const std::string& node, std::unordered_map<std::string, Color>& color, std::vector<std::string>& path, std::vector<std::string>* out, std::string* error) const{
@@ -98,11 +99,13 @@ bool DepGraph::dfs(const std::string& node, std::unordered_map<std::string, Colo
             return false;
         }
 
+
         const auto it = color.find(next);
         const Color state = (it == color.end()) ? Color::White : it->second;
 
+
         if (state == Color::Gray){
-            // cycle - include only the active path from the repeated node
+            // cycle: include only the active path from the repeated node
             *error = "cycle: ";
             auto start = std::find(path.begin(), path.end(), next);
 
@@ -129,13 +132,15 @@ bool DepGraph::dfs(const std::string& node, std::unordered_map<std::string, Colo
 }
 
 
+
+
 std::vector<std::string> DepGraph::dependents(const std::string& name) const{
     std::vector<std::string> result;
     std::unordered_set<std::string> seen;
     std::queue<std::pair<std::string, std::size_t>> pending;
     std::vector<std::pair<std::size_t, std::string>> found;
 
-    // the starting skill may be missing; exclude it even if a cycle exists
+    // the starting skill may be missing.. exclude it even if a cycle exists
     seen.insert(name);
     pending.push({name, 0});
 
@@ -158,14 +163,12 @@ std::vector<std::string> DepGraph::dependents(const std::string& name) const{
         }
     }
 
-
-    // pair comparison sorts by distance first, then alphabetically by name
+    // pair comparison sorts by distance 1st then alphabetically by name
     std::sort(found.begin(), found.end());
     result.reserve(found.size());
     for (const auto& item : found){
         result.push_back(item.second);
     }
-
 
     return result;
 }
