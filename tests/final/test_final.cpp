@@ -26,7 +26,7 @@
 // 2. the least recently USED entry is evicted, and get() counts as a use
 // 3. removing a node with two children keeps the tree sorted,
 //    keeps every other record, and lowers size() by exactly one
-// 4. 'the worked example in spec §4.4." REWRITE THIS !!
+// 4. context selection: remove tools first, then the oldest assistant reply
 //
 //  --- Policy ---
 // 5. the sliding window; A request exactly `window` seconds
@@ -67,6 +67,12 @@
 // 25. remove successive roots until empty, including a left-only root
 // 26. empty tree behavior, clear twice, and reuse
 // 27. measure heights for 1,000 sequential and shuffled ids
+//
+//  --- Context selection ---
+// 28. keep all messages if the budget fits; empty conversation
+// 29. system, pinned and recent protection; protected items over budget
+// 30. role priority, oldest first and stopping at the budget
+// 31. keep_recent boundary cases and zero token budget
 // ==============================================================================================
 // ==============================================================================================
 
@@ -327,7 +333,7 @@ TEST(index_ranking_and_ties) {
 // 2. the least recently USED entry is evicted, and get() counts as a use
 // 3. removing a node with two children keeps the tree sorted,
 //    keeps every other record, and lowers size() by exactly one
-// 4. 'the worked example in spec §4.4." REWRITE THIS !!
+// 4. context selection: remove tools first, then the oldest assistant reply
 //
 //  --- Policy ---
 // 5. the sliding window; A request exactly `window` seconds
@@ -370,6 +376,12 @@ TEST(index_ranking_and_ties) {
 // 25. remove successive roots until empty, including a left-only root
 // 26. empty tree behavior, clear twice, and reuse
 // 27. measure heights for 1,000 sequential and shuffled ids
+//
+//  --- Context selection ---
+// 28. keep all messages if the budget fits; empty conversation
+// 29. system, pinned and recent protection; protected items over budget
+// 30. role priority, oldest first and stopping at the budget
+// 31. keep_recent boundary cases and zero token budget
 //
 // ==============================================================================================
 // ==============================================================================================
@@ -1023,6 +1035,128 @@ TEST(bst_sequential_vs_shuffled_height){
     CHECK_EQ(sequential_height, n);  // an unbalanced tree degenerates into a chain
     CHECK(shuffled_height > 0);
     CHECK(shuffled_height < sequential_height);
+}
+
+
+
+
+// =========================================================================
+// Context selection — 4 additional tests
+// =========================================================================
+
+// ==========================================================
+//  TEST 28
+//  - keep all messages when they fit (including an exact fit)
+//  - check an empty conversation and a zero token budget
+// ==========================================================
+TEST(ctx_fits_and_empty){
+    const std::vector<ContextItem> items{
+        {Role::User, 5, false},
+        {Role::Tool, 2, false},
+        {Role::Assistant, 3, false}
+    };
+
+    for (std::size_t budget : {10u, 20u}){
+        ContextPlan p = select_context(items, budget, 0);
+        CHECK_EQ(p.keep, (std::vector<std::size_t>{0, 1, 2}));
+        CHECK_EQ(p.total_tokens, std::size_t{10});
+        CHECK(!p.over_budget);
+    }
+
+    ContextPlan empty = select_context({}, 0, 10);
+    CHECK(empty.keep.empty());
+    CHECK_EQ(empty.total_tokens, std::size_t{0});
+    CHECK(!empty.over_budget);
+}
+
+
+// ==========================================================
+//  TEST 29
+//  - protect system messages, pinned items, and recent items
+//  - keep protected messages even if they exceed the budget
+// ==========================================================
+TEST(ctx_protected_over_budget){
+    const std::vector<ContextItem> items{
+        {Role::System, 5, false},    // 0: system (protected)
+        {Role::Tool, 7, true},       // 1: pinned (protected)
+        {Role::User, 9, false},      // 2: removable
+        {Role::Assistant, 4, false}, // 3: removable
+        {Role::Tool, 3, false}       // 4: recent (protected)
+    };
+
+    ContextPlan p = select_context(items, 15, 1);
+    CHECK_EQ(p.keep, (std::vector<std::size_t>{0, 1, 4}));
+    CHECK_EQ(p.total_tokens, std::size_t{15});
+    CHECK(!p.over_budget);  // protected messages fit exactly
+
+    p = select_context(items, 14, 1);
+    CHECK_EQ(p.keep, (std::vector<std::size_t>{0, 1, 4}));
+    CHECK_EQ(p.total_tokens, std::size_t{15});
+    CHECK(p.over_budget);   // protected messages cannot be removed
+}
+
+
+// ==========================================================
+//  TEST 30
+//  - drop by role first, then oldest index within that role
+//  - stop immediately when the budget is reached or undershot
+// ==========================================================
+TEST(ctx_drop_rank_and_age){
+    const std::vector<ContextItem> items{
+        {Role::User, 4, false},      // 0: dropped last
+        {Role::Assistant, 6, false}, // 1: dropped third
+        {Role::Tool, 2, false},      // 2: dropped first
+        {Role::Assistant, 3, false}, // 3: dropped fourth
+        {Role::Tool, 5, false}       // 4: dropped second
+    };
+
+    // the oldest tool is removed even though another tool has more tokens
+    ContextPlan p = select_context(items, 18, 0);
+    CHECK_EQ(p.keep, (std::vector<std::size_t>{0, 1, 3, 4}));
+    CHECK_EQ(p.total_tokens, std::size_t{18});
+    CHECK(!p.over_budget);
+
+    p = select_context(items, 12, 0);
+    CHECK_EQ(p.keep, (std::vector<std::size_t>{0, 3}));
+    CHECK_EQ(p.total_tokens, std::size_t{7});
+    CHECK(!p.over_budget);  // both tools and oldest assistant removed
+
+    p = select_context(items, 4, 0);
+    CHECK_EQ(p.keep, (std::vector<std::size_t>{0}));
+    CHECK_EQ(p.total_tokens, std::size_t{4});
+    CHECK(!p.over_budget);  // user message survives both assistants
+}
+
+
+// ==========================================================
+//  TEST 31
+//  - keep_recent equal to or larger than the conversation size
+//  - zero budget and no protected messages (including zero-token items)
+// ==========================================================
+TEST(ctx_recent_and_zero_budget){
+    const std::vector<ContextItem> items{
+        {Role::Tool, 0, false},
+        {Role::Assistant, 2, false},
+        {Role::User, 3, false}
+    };
+
+    for (std::size_t recent : {3u, 10u}){
+        ContextPlan p = select_context(items, 0, recent);
+        CHECK_EQ(p.keep, (std::vector<std::size_t>{0, 1, 2}));
+        CHECK_EQ(p.total_tokens, std::size_t{5});
+        CHECK(p.over_budget);  // every message is protected
+    }
+
+    ContextPlan p = select_context(items, 0, 0);
+    CHECK(p.keep.empty());
+    CHECK_EQ(p.total_tokens, std::size_t{0});
+    CHECK(!p.over_budget);
+
+    // zero-token messages are retained if the budget already fits
+    p = select_context({{Role::Tool, 0, false}}, 0, 0);
+    CHECK_EQ(p.keep, (std::vector<std::size_t>{0}));
+    CHECK_EQ(p.total_tokens, std::size_t{0});
+    CHECK(!p.over_budget);
 }
 
 
