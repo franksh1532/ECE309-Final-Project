@@ -1,16 +1,11 @@
-// include/skills/dep_graph.h
+// =========================================================================
+// File: dep_graph.h
+// Path: include/skills/dep_graph.h
 //
-// YOU IMPLEMENT (src/skills/dep_graph.cpp). Spec §6.2.
-//
-// A directed graph of skill names. An edge from -> to means "from REQUIRES
-// to" (to must be loaded before from). The provided SkillCatalog adds one
-// node per skill and one edge per "requires:" entry.
-//
-// Any STL container is allowed for the adjacency lists and the visited /
-// color marks (std::unordered_map, std::vector, std::queue, ...). The
-// traversals themselves (DFS, BFS) are yours: no graph library.
-//
-// The PUBLIC interface is fixed. The PRIVATE section is yours.
+// Description:
+// 
+// =========================================================================
+
 
 #pragma once
 #include <cstddef>
@@ -64,18 +59,24 @@ public:
     // cycles. Empty if nothing depends on it.
     std::vector<std::string> dependents(const std::string& name) const;
 
+
+
+// -------------
+
+
+
 private:
-    // ===== YOUR REPRESENTATION GOES HERE =====
-    // A suggested start (change it if you like):
-    std::unordered_map<std::string, std::vector<std::string>> requires_;     // node -> requirements
-    std::unordered_map<std::string, std::vector<std::string>> required_by_;  // target -> nodes needing it
-    // Clue: if you keep required_by_ for the BFS, add_edge must fill it too.
-    // Clue: order_from() and the others are const, so requires_[name] does
-    // not compile there ("discards qualifiers") - and it would insert a new
-    // key anyway. Use requires_.find(name) and compare with requires_.end().
-    // Clue: a recursive DFS helper needs a declaration here, e.g.
-    //   bool dfs(const std::string& node, std::unordered_map<std::string, int>& color,
-    //            std::vector<std::string>& path, std::vector<std::string>* out,
-    //            std::string* error) const;
-    // (or write it as a free function in an anonymous namespace in the .cpp).
+    // forward and reverse adjacency lists (edge order is preserved)
+    std::unordered_map<std::string, std::vector<std::string>> requires_;
+    std::unordered_map<std::string, std::vector<std::string>> required_by_;
+
+    // white = not visited
+    // gray = on current DFS path
+    // black = finished
+    enum class Color { White, Gray, Black };
+
+    bool dfs(const std::string& node,
+             std::unordered_map<std::string, Color>& color,
+             std::vector<std::string>& path,
+             std::vector<std::string>* out, std::string* error) const;
 };

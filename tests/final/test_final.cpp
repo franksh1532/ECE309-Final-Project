@@ -81,6 +81,14 @@
 // 35. rate limit queue tracking, expiry, zero capacity and bounded memory
 // 36. empty chain, all 27 combinations, unchanged decisions and short circuit
 // 37. nested chains, Ask consuming rate slots and earlier Deny skipping them
+//
+//  --- Dependency graph ---
+// 38. node and edge insertion, duplicates, missing targets and edge order
+// 39. chain order, repeated traversals and a 5,000-node chain
+// 40. diamond dependencies, edge order and shared requirements
+// 41. exact self-loop and three-node cycle messages
+// 42. unknown roots, missing requirements and first DFS error
+// 43. reverse BFS distance order, ties, cycles and missing nodes
 // ==============================================================================================
 // ==============================================================================================
 
@@ -1309,7 +1317,9 @@ TEST(pol_chain_all_combinations){
 //  - earlier Deny skips rate limiting; Ask still consumes a rate slot
 // ==========================================================
 TEST(pol_nested_chain_and_rate_limit){
+
     using Kind = Decision::Kind;
+
     ManualClock clock;
     PolicyChain outer;
 
@@ -1331,6 +1341,7 @@ TEST(pol_nested_chain_and_rate_limit){
     const CommandRequest git{"git", {"status"}, ""};
     ConfirmPolicy confirm({"git"});
     const Decision expected = confirm.evaluate(git);
+
     d = outer.evaluate(git);
     CHECK(d.kind == Kind::Ask);
     CHECK_EQ(d.policy, expected.policy);
@@ -1342,6 +1353,186 @@ TEST(pol_nested_chain_and_rate_limit){
     CHECK_EQ(d.policy, std::string("ratelimit"));
     clock.advance(10);
     CHECK(outer.evaluate({"ls", {}, ""}).kind == Kind::Allow);
+}
+
+
+// =========================================================================
+//
+//                    --- DEPENDENCY GRAPH: 6 ADDITIONAL TESTS ---
+//
+// =========================================================================
+
+
+// ==========================================================
+//  TEST 38
+//  - add nodes and edges; reject duplicates and unknown sources
+//  - preserve edge order; allow missing targets
+// ==========================================================
+TEST(graph_nodes_and_edges){
+    DepGraph g;
+    CHECK_EQ(g.node_count(), std::size_t{0});
+    CHECK(!g.has_node("a"));
+    CHECK(g.requirements("unknown").empty());
+    CHECK(!g.add_edge("unknown", "a"));
+    REQUIRE(g.add_node("a"));
+    REQUIRE(g.add_node("b"));
+    CHECK(!g.add_node("a"));
+    REQUIRE(g.add_edge("a", "missing"));
+    REQUIRE(g.add_edge("a", "b"));
+    CHECK(!g.add_edge("a", "b"));
+    CHECK(!g.has_node("missing"));
+    CHECK_EQ(g.node_count(), std::size_t{2});
+    CHECK_EQ(g.requirements("a"), (std::vector<std::string>{"missing", "b"}));
+    CHECK_EQ(g.dependents("b"), (std::vector<std::string>{"a"}));
+    REQUIRE(g.add_node("missing"));  // resolve a formerly missing requirement
+    CHECK(g.requirements("missing").empty());
+    CHECK_EQ(g.dependents("missing"), (std::vector<std::string>{"a"}));
+}
+
+
+// ==========================================================
+//  TEST 39
+//  - DFS chain order, repeated calls, and untouched error on success
+//  - check a large 5,000-node chain
+// ==========================================================
+TEST(graph_chain_and_deep_order){
+    DepGraph g;
+    const int n = 5000;
+    for (int i = 0; i < n; ++i){
+
+        REQUIRE(g.add_node(std::to_string(i)));
+
+        if (i > 0){
+            REQUIRE(g.add_edge(std::to_string(i - 1), std::to_string(i)));
+        }
+    }
+
+    std::vector<std::string> order{"old output"};
+    std::string error = "unchanged";
+    REQUIRE(g.order_from("0", &order, &error));
+    REQUIRE(order.size() == static_cast<std::size_t>(n));
+
+    for (int i = 0; i < n; ++i){
+        CHECK_EQ(order[i], std::to_string(n - 1 - i));
+    }
+
+    CHECK_EQ(error, std::string("unchanged"));
+    REQUIRE(g.order_from("4999", &order, &error));
+    CHECK_EQ(order, (std::vector<std::string>{"4999"}));
+}
+
+
+// ==========================================================
+//  TEST 40
+//  - DFS diamond, insertion order and finished node handling
+// ==========================================================
+TEST(graph_diamond_and_edge_order){
+    DepGraph g;
+
+    for (const char* name : {"root", "z", "a", "shared", "isolated"}){
+        REQUIRE(g.add_node(name));
+    }
+
+    REQUIRE(g.add_edge("root", "z"));  // z must be visited before a
+    REQUIRE(g.add_edge("root", "a"));
+    REQUIRE(g.add_edge("z", "shared"));
+    REQUIRE(g.add_edge("a", "shared"));
+
+    std::vector<std::string> order;
+    std::string error;
+
+    REQUIRE(g.order_from("root", &order, &error));
+    CHECK_EQ(order, (std::vector<std::string>{"shared", "z", "a", "root"}));
+    CHECK_EQ(g.dependents("shared"), (std::vector<std::string>{"a", "z", "root"}));
+    CHECK(g.dependents("isolated").empty());
+}
+
+
+// ==========================================================
+//  TEST 41
+//  - self-loop, three-node cycle and cycle below the root
+//  - exact cycle error strings
+// ==========================================================
+TEST(graph_exact_cycle_errors){
+    DepGraph g;
+
+    for (const char* name : {"root", "a", "b", "c", "self"}){
+        REQUIRE(g.add_node(name));
+    }
+
+    REQUIRE(g.add_edge("self", "self"));
+    REQUIRE(g.add_edge("root", "a"));
+    REQUIRE(g.add_edge("a", "b"));
+    REQUIRE(g.add_edge("b", "c"));
+    REQUIRE(g.add_edge("c", "a"));
+
+    std::vector<std::string> order;
+    std::string error;
+
+    CHECK(!g.order_from("self", &order, &error));
+    CHECK_EQ(error, std::string("cycle: self -> self"));
+    CHECK(!g.order_from("root", &order, &error));
+    CHECK_EQ(error, std::string("cycle: a -> b -> c -> a"));
+    CHECK(!g.order_from("b", &order, &error));
+    CHECK_EQ(error, std::string("cycle: b -> c -> a -> b"));
+}
+
+
+// ==========================================================
+//  TEST 42
+//  - unknown root, missing target and first DFS error
+// ==========================================================
+TEST(graph_missing_and_first_error){
+    DepGraph g;
+
+    for (const char* name : {"root", "a", "b"}){
+        REQUIRE(g.add_node(name));
+    }
+
+    REQUIRE(g.add_edge("root", "a"));
+    REQUIRE(g.add_edge("root", "b"));
+    REQUIRE(g.add_edge("a", "gone"));
+    REQUIRE(g.add_edge("b", "root"));
+
+    std::vector<std::string> order;
+    std::string error;
+
+
+    CHECK(!g.order_from("unknown", &order, &error));
+    CHECK_EQ(error, std::string("unknown: unknown"));
+    CHECK(!g.order_from("root", &order, &error));
+    CHECK_EQ(error, std::string("missing: gone (required by a)"));
+    REQUIRE(g.add_node("gone"));  // fix first problem; next DFS error is the cycle
+    CHECK(!g.order_from("root", &order, &error));
+    CHECK_EQ(error, std::string("cycle: root -> b -> root"));
+}
+
+
+// ==========================================================
+//  TEST 43
+//  - reverse BFS: distance before alphabetical order
+//  - missing requirements, cycles, duplicate paths and root exclusion
+// ==========================================================
+TEST(graph_dependents_distance_and_cycles){
+    DepGraph g;
+
+    for (const char* name : {"z", "m", "a", "b", "leaf", "isolated"}){
+        REQUIRE(g.add_node(name));
+    }
+
+    REQUIRE(g.add_edge("z", "missing"));
+    REQUIRE(g.add_edge("m", "missing"));
+    REQUIRE(g.add_edge("a", "z"));
+    REQUIRE(g.add_edge("b", "m"));
+    REQUIRE(g.add_edge("a", "m"));  // two paths to a; it appears once
+    REQUIRE(g.add_edge("leaf", "a"));
+    REQUIRE(g.add_edge("z", "a"));  // cycle between a and z
+    
+    CHECK_EQ(g.dependents("missing"), (std::vector<std::string>{"m", "z", "a", "b", "leaf"}));
+    CHECK_EQ(g.dependents("a"), (std::vector<std::string>{"leaf", "z"}));
+    CHECK_EQ(g.dependents("z"), (std::vector<std::string>{"a", "leaf"}));
+    CHECK(g.dependents("isolated").empty());
+    CHECK(g.dependents("unknown").empty());
 }
 
 int main(int argc, char** argv) { return mt::run_all(argc, argv); }
