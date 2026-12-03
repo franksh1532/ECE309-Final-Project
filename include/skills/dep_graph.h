@@ -3,7 +3,9 @@
 // Path: include/skills/dep_graph.h
 //
 // Description:
-// 
+// Defines a directed dependency graph using forward and reverse adjacency lists.
+// Supports 3 color DFS for: dependency ordering, cycle detection, missing
+// requirements, as well as reverse BFS for identifying dependent skills
 // =========================================================================
 
 

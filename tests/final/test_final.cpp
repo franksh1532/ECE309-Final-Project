@@ -89,6 +89,12 @@
 // 41. exact self-loop and three-node cycle messages
 // 42. unknown roots, missing requirements and first DFS error
 // 43. reverse BFS distance order, ties, cycles and missing nodes
+//
+//  --- Skill index ---
+// 44. unique postings, token normalization and missing words
+// 45. query boundaries, repeated words, ranking and ties
+// 46. randomized agreement with the provided linear search
+// 47. indexed vs. linear query timings at 100, 1000 and 5000 documents
 // ==============================================================================================
 // ==============================================================================================
 
@@ -1317,9 +1323,7 @@ TEST(pol_chain_all_combinations){
 //  - earlier Deny skips rate limiting; Ask still consumes a rate slot
 // ==========================================================
 TEST(pol_nested_chain_and_rate_limit){
-
     using Kind = Decision::Kind;
-
     ManualClock clock;
     PolicyChain outer;
 
@@ -1341,7 +1345,6 @@ TEST(pol_nested_chain_and_rate_limit){
     const CommandRequest git{"git", {"status"}, ""};
     ConfirmPolicy confirm({"git"});
     const Decision expected = confirm.evaluate(git);
-
     d = outer.evaluate(git);
     CHECK(d.kind == Kind::Ask);
     CHECK_EQ(d.policy, expected.policy);
@@ -1399,9 +1402,7 @@ TEST(graph_chain_and_deep_order){
     DepGraph g;
     const int n = 5000;
     for (int i = 0; i < n; ++i){
-
         REQUIRE(g.add_node(std::to_string(i)));
-
         if (i > 0){
             REQUIRE(g.add_edge(std::to_string(i - 1), std::to_string(i)));
         }
@@ -1411,11 +1412,9 @@ TEST(graph_chain_and_deep_order){
     std::string error = "unchanged";
     REQUIRE(g.order_from("0", &order, &error));
     REQUIRE(order.size() == static_cast<std::size_t>(n));
-
     for (int i = 0; i < n; ++i){
         CHECK_EQ(order[i], std::to_string(n - 1 - i));
     }
-
     CHECK_EQ(error, std::string("unchanged"));
     REQUIRE(g.order_from("4999", &order, &error));
     CHECK_EQ(order, (std::vector<std::string>{"4999"}));
@@ -1497,7 +1496,6 @@ TEST(graph_missing_and_first_error){
     std::vector<std::string> order;
     std::string error;
 
-
     CHECK(!g.order_from("unknown", &order, &error));
     CHECK_EQ(error, std::string("unknown: unknown"));
     CHECK(!g.order_from("root", &order, &error));
@@ -1527,12 +1525,158 @@ TEST(graph_dependents_distance_and_cycles){
     REQUIRE(g.add_edge("a", "m"));  // two paths to a; it appears once
     REQUIRE(g.add_edge("leaf", "a"));
     REQUIRE(g.add_edge("z", "a"));  // cycle between a and z
-    
     CHECK_EQ(g.dependents("missing"), (std::vector<std::string>{"m", "z", "a", "b", "leaf"}));
     CHECK_EQ(g.dependents("a"), (std::vector<std::string>{"leaf", "z"}));
     CHECK_EQ(g.dependents("z"), (std::vector<std::string>{"a", "leaf"}));
     CHECK(g.dependents("isolated").empty());
     CHECK(g.dependents("unknown").empty());
+}
+
+// =========================================================================
+//
+//                    --- SKILL INDEX: 4 ADDITIONAL TESTS ---
+//
+// =========================================================================
+
+// ==========================================================
+//  TEST 44
+//  - one posting per document, lowercase tokens, punctuation
+//  - nonconsecutive ids and missing words
+// ==========================================================
+TEST(index_unique_postings_and_words){
+    SkillIndex ix;
+
+    CHECK_EQ(ix.word_count(), std::size_t{0});
+    ix.add(2, "CSV csv, TABLE-42 table");
+    ix.add(9, "csv! report 42");
+    ix.add(14, "---");  // no words to index
+
+    CHECK_EQ(ix.word_count(), std::size_t{4});
+    REQUIRE(ix.postings("csv") != nullptr);
+    CHECK_EQ(*ix.postings("csv"), (std::vector<std::size_t>{2, 9}));
+    REQUIRE(ix.postings("table") != nullptr);
+    CHECK_EQ(*ix.postings("table"), (std::vector<std::size_t>{2}));
+    REQUIRE(ix.postings("42") != nullptr);
+    CHECK_EQ(*ix.postings("42"), (std::vector<std::size_t>{2, 9}));
+    CHECK(ix.postings("missing") == nullptr);
+    CHECK(ix.postings("CSV") == nullptr);  // postings() expects lowercase
+}
+
+// ==========================================================
+//  TEST 45
+//  - ranking, ties, repeated query words and k boundaries
+// ==========================================================
+TEST(index_query_boundaries){
+    SkillIndex ix;
+
+    CHECK(ix.search("csv", 5).empty());  // empty index
+    ix.add(3, "csv CSV csv table");
+    ix.add(8, "table report");
+    ix.add(11, "csv report");
+    ix.add(20, "report");
+
+    CHECK(ix.search("", 4).empty());
+    CHECK(ix.search("!!!", 4).empty());
+    CHECK(ix.search("missing", 4).empty());
+    CHECK(ix.search("csv", 0).empty());
+    // repeated words must not increase the score of any document
+    CHECK_EQ(ix.search("CSV csv csv REPORT report", 10),
+             (std::vector<std::size_t>{11, 3, 8, 20}));
+    CHECK_EQ(ix.search("TABLE report", 2), (std::vector<std::size_t>{8, 3}));
+    CHECK_EQ(ix.search("csv table report", 1), (std::vector<std::size_t>{3}));
+}
+
+// ==========================================================
+//  TEST 46
+//  - compare indexed search against the provided linear search
+//  - fixed seed for reproducible randomized documents and queries
+// ==========================================================
+TEST(index_random_linear_agreement){
+    std::mt19937 rng(309);
+    std::uniform_int_distribution<int> word(0, 99);
+    SkillIndex ix;
+    std::vector<std::string> docs;
+
+    for (std::size_t id = 0; id < 3000; ++id){
+        std::string doc;
+
+        for (int j = 0; j < 8; ++j){
+            doc += " word" + std::to_string(word(rng));
+        }
+
+        docs.push_back(doc);
+        ix.add(id, doc);
+    }
+
+    for (int i = 0; i < 40; ++i){
+        std::string query = "word" + std::to_string(word(rng)) + " word" + std::to_string(word(rng)) + " absent";
+        const std::size_t k = static_cast<std::size_t>(i % 13);
+        CHECK_EQ(ix.search(query, k), linear_search(docs, query, k));
+    }
+}
+
+// ==========================================================
+//  TEST 47
+//  - required design log timing table: 100, 1000, 5000 documents
+//  - same documents, queries and k for both search implementations
+// ==========================================================
+TEST(index_search_timing){
+    using Clock = std::chrono::steady_clock;
+
+    const std::size_t k = 5;
+    const int repeats = 10;
+
+    const std::vector<std::string> queries{"topic3 group7", "topic11 group13", "topic23 group19", "topic37 group29", "topic59 group31", "notindexed"};
+
+    for (std::size_t n : {100u, 1000u, 5000u}){
+        SkillIndex ix;
+        std::vector<std::string> docs;
+
+        // generate and index documents BEFORE timing either search
+        for (std::size_t id = 0; id < n; ++id){
+            std::string doc = "skill instructions example topic" + std::to_string(id % 61) + " group" + std::to_string(id % 37);
+            docs.push_back(doc);
+            ix.add(id, doc);
+        }
+
+        // save results so correctness checks do not affect timed intervals
+        std::vector<std::vector<std::size_t>> indexed, scanned;
+        const std::size_t count = queries.size() * repeats;
+        indexed.reserve(count);
+        scanned.reserve(count);
+
+        auto start = Clock::now();
+        for (int r = 0; r < repeats; ++r){
+
+            for (const auto& query : queries){
+                indexed.push_back(ix.search(query, k));
+            }
+
+        }
+
+        auto middle = Clock::now();
+
+        for (int r = 0; r < repeats; ++r){
+
+            for (const auto& query : queries){
+                scanned.push_back(linear_search(docs, query, k));
+            }
+
+        }
+
+        auto end = Clock::now();
+
+        REQUIRE(indexed.size() == scanned.size());
+
+        for (std::size_t i = 0; i < indexed.size(); ++i){
+            CHECK_EQ(indexed[i], scanned[i]);
+        }
+
+        // average milliseconds per query (no timing-based pass/fail threshold)
+        const double index_ms = std::chrono::duration<double, std::milli>(middle - start).count() / count;
+        const double linear_ms = std::chrono::duration<double, std::milli>(end - middle).count() / count;
+        std::printf("    [measurement] documents=%zu, queries=%zu, k=%zu: index = %.6f ms/query; linear = %.6f ms/query\n", n, count, k, index_ms, linear_ms);
+    }
 }
 
 int main(int argc, char** argv) { return mt::run_all(argc, argv); }
