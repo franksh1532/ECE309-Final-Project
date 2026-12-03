@@ -3,8 +3,8 @@
 // Path: tests/final/test_final.cpp
 //
 // Description: 
-// Final test suite for ECE 309 project, containing at least 20 required test
-// cases for the project.
+// Final test suite for ECE 309 project, containing the required test cases
+// for the project.
 //
 // =========================================================================
 
@@ -73,6 +73,14 @@
 // 29. system, pinned and recent protection; protected items over budget
 // 30. role priority, oldest first and stopping at the budget
 // 31. keep_recent boundary cases and zero token budget
+//
+//  --- Command policies ---
+// 32. allowlist exact matching and empty list
+// 33. forbidden substrings and empty patterns
+// 34. confirmation decisions and exact matching
+// 35. rate limit queue tracking, expiry, zero capacity and bounded memory
+// 36. empty chain, all 27 combinations, unchanged decisions and short circuit
+// 37. nested chains, Ask consuming rate slots and earlier Deny skipping them
 // ==============================================================================================
 // ==============================================================================================
 
@@ -312,79 +320,6 @@ TEST(index_ranking_and_ties) {
 
 
 
-
-
-
-
-
-
-
-
-// ==============================================================================================
-// ==============================================================================================
-//                       --- TESTS: Table of Contents/Summary ---
-//
-// TODO: write better summaries (I wanna make this a TOC of sorts)
-// TODO: write "titles" or identifying names for the examples, then follow with their description
-//
-//
-//  --- Memory ---
-// 1. items come back smallest first, duplicates included
-// 2. the least recently USED entry is evicted, and get() counts as a use
-// 3. removing a node with two children keeps the tree sorted,
-//    keeps every other record, and lowers size() by exactly one
-// 4. context selection: remove tools first, then the oldest assistant reply
-//
-//  --- Policy ---
-// 5. the sliding window; A request exactly `window` seconds
-//    after an allowed one no longer counts it
-// 6. first Deny wins and later policies are not asked; with no
-//    Deny, the FIRST Ask is returned unchanged
-//
-//  --- Skills ---
-// 7. post-order load order, and a cycle message that lists
-//    only the nodes still on the DFS path (b is already finished)
-// 8. rank by number of distinct query words; ties go to the
-//    smaller doc id
-//
-//
-//
-//
-//  --- Heap and top-k ---
-//  9. top()/pop() both reject empty heap
-// 10. single node, clear, and reuse
-// 11. top-k with zero, one, normal, and oversized k values
-// 12. std::greater reverses the ordering so that the largest number is now 
-//     at the root
-// 13. custom records have no operator<, the supplied lambda defines the order
-// 14. compare top_k against a full sort using the same random input;
-//     design log requires these measurements: 100,000 numbers, k = 10 (spec 8)
-// 15. count comparator calls rather than relying on machine dependent speed
-//
-//  --- LRU cache ---
-// 16. get refreshes recency, contains does not, and stats are accurate
-// 17. update a cached value without eviction or a size change
-// 18. zero capacity, misses, and no evictions
-// 19. single-node capacity, eviction, erase and reuse
-// 20. erase head, middle, tail, and last node
-// 21. clear, preserve stats, and reuse
-//
-//  --- MemoryIndex (BST) ---
-// 22. insert, find, duplicate rejection, in-order traversal and height
-// 23. remove a leaf and nodes with one left or right child
-// 24. remove a two-child root without losing the successor's right child
-// 25. remove successive roots until empty, including a left-only root
-// 26. empty tree behavior, clear twice, and reuse
-// 27. measure heights for 1,000 sequential and shuffled ids
-//
-//  --- Context selection ---
-// 28. keep all messages if the budget fits; empty conversation
-// 29. system, pinned and recent protection; protected items over budget
-// 30. role priority, oldest first and stopping at the budget
-// 31. keep_recent boundary cases and zero token budget
-//
-// ==============================================================================================
-// ==============================================================================================
 
 
 
@@ -1040,9 +975,14 @@ TEST(bst_sequential_vs_shuffled_height){
 
 
 
+
+
 // =========================================================================
-// Context selection — 4 additional tests
+//
+//              --- CONTEXT SELECTION: 4 ADDITIONAL TESTS ---
+//
 // =========================================================================
+
 
 // ==========================================================
 //  TEST 28
@@ -1159,5 +1099,249 @@ TEST(ctx_recent_and_zero_budget){
     CHECK(!p.over_budget);
 }
 
+
+
+
+
+// =========================================================================
+//
+//              --- COMMAND POLICIES: 6 ADDITIONAL TESTS ---
+//
+// =========================================================================
+
+
+// ==========================================================
+//  TEST 32
+//  - allowlist uses exact program names (not prefixes or arguments)
+//  - empty allowlist denies everything
+// ==========================================================
+TEST(pol_allowlist_exact_match){
+    using Kind = Decision::Kind;
+    AllowlistPolicy p({"ls", "git", "ls"});
+    Decision d = p.evaluate({"ls", {"-l"}, ""});
+
+    CHECK(d.kind == Kind::Allow);
+    CHECK_EQ(d.policy, std::string("allowlist"));
+    CHECK(!d.reason.empty());
+
+    for (const std::string& program : std::vector<std::string>{"LS", "ls-extra", "/bin/ls", ""}){
+        d = p.evaluate({program, {"ls"}, ""});
+
+        CHECK(d.kind == Kind::Deny);
+        CHECK_EQ(d.policy, std::string("allowlist"));
+        CHECK(!d.reason.empty());
+    }
+
+    AllowlistPolicy empty(std::vector<std::string>{});
+    CHECK(empty.evaluate({"ls", {}, ""}).kind == Kind::Deny);
+}
+
+
+// ==========================================================
+//  TEST 33
+//  - patterns match substrings anywhere in the complete command line
+//  - ignore empty patterns, and allow commands with no matching pattern
+// ==========================================================
+TEST(pol_argument_patterns){
+    using Kind = Decision::Kind;
+    ArgumentPatternPolicy p({"", ";", "blocked phrase", "prefix"});
+
+    for (const CommandRequest& req : std::vector<CommandRequest>{{"echo", {"one;two"}, ""}, {"blocked", {"phrase"}, ""}, {"prefix-tool", {}, ""}}){
+        Decision d = p.evaluate(req);
+
+        CHECK(d.kind == Kind::Deny);
+        CHECK_EQ(d.policy, std::string("patterns"));
+        CHECK(!d.reason.empty());
+    }
+    Decision d = p.evaluate({"echo", {"hello"}, ""});
+
+    CHECK(d.kind == Kind::Allow);
+    CHECK_EQ(d.policy, std::string("patterns"));
+    CHECK(!d.reason.empty());
+
+    ArgumentPatternPolicy empty({""});
+
+    CHECK(empty.evaluate({"echo", {}, ""}).kind == Kind::Allow);
+}
+
+
+// ==========================================================
+//  TEST 34
+//  - listed programs ask for confirmation, all others allow
+//  - matching is exact and ignores arguments
+// ==========================================================
+TEST(pol_confirm_exact_match){
+    using Kind = Decision::Kind;
+    ConfirmPolicy p({"git", "make"});
+    Decision d = p.evaluate({"git", {"status"}, ""});
+
+    CHECK(d.kind == Kind::Ask);
+    CHECK_EQ(d.policy, std::string("confirm"));
+    CHECK(!d.reason.empty());
+    CHECK(p.evaluate({"make", {}, ""}).kind == Kind::Ask);
+
+    d = p.evaluate({"echo", {"git"}, ""});
+
+    CHECK(d.kind == Kind::Allow);
+    CHECK_EQ(d.policy, std::string("confirm"));
+    CHECK(!d.reason.empty());
+    CHECK(p.evaluate({"Git", {}, ""}).kind == Kind::Allow);
+
+    ConfirmPolicy empty(std::vector<std::string>{});
+    CHECK(empty.evaluate({"git", {}, ""}).kind == Kind::Allow);
+}
+
+
+// ==========================================================
+//  TEST 35
+//  - denied requests never occupy a rate limit slot
+//  - expire old timestamps at the exact window boundary
+//  - zero capacity and bounded queue size across repeated requests
+// ==========================================================
+TEST(pol_rate_limit_tracking){
+    using Kind = Decision::Kind;
+    ManualClock clock(100);
+    RateLimitPolicy p(1, 10.0, clock);
+    const CommandRequest req{"ls", {}, ""};
+    Decision d = p.evaluate(req);
+
+    CHECK(d.kind == Kind::Allow);
+    CHECK_EQ(d.policy, std::string("ratelimit"));
+    CHECK(!d.reason.empty());
+
+    clock.advance(9);
+
+    for (int i = 0; i < 100; ++i){
+        d = p.evaluate(req);
+        CHECK(d.kind == Kind::Deny);
+        CHECK_EQ(d.policy, std::string("ratelimit"));
+        CHECK(!d.reason.empty());
+        CHECK_EQ(p.tracked(), std::size_t{1});
+    }
+
+    clock.advance(1);
+    CHECK(p.evaluate(req).kind == Kind::Allow);
+
+    for (int i = 0; i < 1000; ++i){
+        clock.advance(10);
+        CHECK(p.evaluate(req).kind == Kind::Allow);
+        CHECK_EQ(p.tracked(), std::size_t{1});
+    }
+
+    RateLimitPolicy zero(0, 10.0, clock);
+
+    CHECK(zero.evaluate(req).kind == Kind::Deny);
+    CHECK_EQ(zero.tracked(), std::size_t{0});
+}
+
+
+// ==========================================================
+//  TEST 36
+//  - empty chain denies; null children are rejected
+//  - all 27 combinations of three decisions: first Deny or first Ask wins
+//  - preserve leaf decision fields and verify short-circuit call counts
+// ==========================================================
+TEST(pol_chain_all_combinations){
+    using Kind = Decision::Kind;
+    const CommandRequest req{"git", {"status"}, ""};
+    PolicyChain empty;
+
+    CHECK(!empty.add(nullptr));
+    CHECK_EQ(empty.size(), std::size_t{0});
+
+    Decision d = empty.evaluate(req);
+
+    CHECK(d.kind == Kind::Deny);
+    CHECK_EQ(d.policy, std::string("chain"));
+    CHECK(!d.reason.empty());
+
+    const std::vector<Kind> kinds{Kind::Allow, Kind::Ask, Kind::Deny};
+    for (Kind a : kinds){
+        for (Kind b : kinds){
+            for (Kind c : kinds){
+                PolicyChain chain;
+                const std::vector<Kind> choices{a, b, c};
+                std::vector<FixedPolicy*> children;
+
+                int first_deny = -1;
+                int first_ask = -1;
+
+                for (int i = 0; i < 3; ++i){
+                    const Kind kind = choices[i];
+
+                    auto child = std::make_unique<FixedPolicy>(kind, "child" + std::to_string(i));
+                    children.push_back(child.get());  // chain owns the child after add()
+                    REQUIRE(chain.add(std::move(child)));
+
+                    if (kind == Kind::Deny && first_deny == -1) first_deny = i;
+                    if (kind == Kind::Ask && first_ask == -1) first_ask = i;
+                }
+
+                CHECK_EQ(chain.size(), std::size_t{3});
+                d = chain.evaluate(req);
+
+                const int winner = (first_deny != -1) ? first_deny : first_ask;
+
+                if (winner == -1){
+                    CHECK(d.kind == Kind::Allow);
+                    CHECK_EQ(d.policy, std::string("chain"));
+                    CHECK(!d.reason.empty());
+                }
+
+                else {
+                    CHECK(d.kind == choices[winner]);
+                    CHECK_EQ(d.policy, "child" + std::to_string(winner));
+                    CHECK_EQ(d.reason, std::string("fixed ") + to_string(choices[winner]));
+                }
+
+                for (int i = 0; i < 3; ++i){
+                    CHECK_EQ(children[i]->calls, (first_deny != -1 && i > first_deny) ? 0 : 1);
+                }
+            }
+        }
+    }
+}
+
+
+// ==========================================================
+//  TEST 37
+//  - nested chains preserve the leaf decision and reason
+//  - earlier Deny skips rate limiting; Ask still consumes a rate slot
+// ==========================================================
+TEST(pol_nested_chain_and_rate_limit){
+    using Kind = Decision::Kind;
+    ManualClock clock;
+    PolicyChain outer;
+
+    auto nested = std::make_unique<PolicyChain>();
+
+    REQUIRE(nested->add(std::make_unique<AllowlistPolicy>(std::vector<std::string>{"git", "ls"})));
+    REQUIRE(nested->add(std::make_unique<ConfirmPolicy>(std::vector<std::string>{"git"})));
+    REQUIRE(outer.add(std::move(nested)));
+
+    auto limiter = std::make_unique<RateLimitPolicy>(1, 10.0, clock);
+    RateLimitPolicy* rate = limiter.get();
+    REQUIRE(outer.add(std::move(limiter)));
+
+    Decision d = outer.evaluate({"other", {}, ""});
+    CHECK(d.kind == Kind::Deny);
+    CHECK_EQ(d.policy, std::string("allowlist"));
+    CHECK_EQ(rate->tracked(), std::size_t{0});
+
+    const CommandRequest git{"git", {"status"}, ""};
+    ConfirmPolicy confirm({"git"});
+    const Decision expected = confirm.evaluate(git);
+    d = outer.evaluate(git);
+    CHECK(d.kind == Kind::Ask);
+    CHECK_EQ(d.policy, expected.policy);
+    CHECK_EQ(d.reason, expected.reason);
+    CHECK_EQ(rate->tracked(), std::size_t{1});
+
+    d = outer.evaluate({"ls", {}, ""});
+    CHECK(d.kind == Kind::Deny);
+    CHECK_EQ(d.policy, std::string("ratelimit"));
+    clock.advance(10);
+    CHECK(outer.evaluate({"ls", {}, ""}).kind == Kind::Allow);
+}
 
 int main(int argc, char** argv) { return mt::run_all(argc, argv); }

@@ -1,31 +1,60 @@
-// src/policy/policy_chain.cpp — YOU IMPLEMENT. Spec §5.3.
+// =========================================================================
+// File: policy_chain.cpp
+// Path: src/policy/policy_chain.cpp
+//
+// Description:
+// Combine policies using the composite pattern, evaluate in insertion order
+// and return the most restrictive decision
+// =========================================================================
 
 #include "policy/policy_chain.h"
 
 #include <utility>
 
-bool PolicyChain::add(std::unique_ptr<Policy> child) {
-    // TODO
-    // Clue: a unique_ptr cannot be copied. Check for nullptr first, then
-    // children_.push_back(std::move(child)). Plain push_back(child) gives a
-    // long error mentioning "use of deleted function unique_ptr(const unique_ptr&)".
-    (void)child;
-    return false;
+
+
+bool PolicyChain::add(std::unique_ptr<Policy> child){
+    // reject null children before modifying the vector
+    if (!child){
+        return false;
+    }
+
+    // transfer ownership of the policy to the chain
+    children_.push_back(std::move(child));
+
+
+    return true;
 }
+
+
 
 std::size_t PolicyChain::size() const noexcept { return children_.size(); }
 
-Decision PolicyChain::evaluate(const CommandRequest& req) {
-    // TODO
-    // Clues:
-    //  * Handle the empty chain before the loop (Deny, policy "chain").
-    //  * Loop with  for (const auto& child : children_)  (the & matters:
-    //    unique_ptr can't be copied) and call child->evaluate(req).
-    //  * Don't keep a "most restrictive so far" maximum: that returns the
-    //    LAST Ask. Instead: return a Deny the moment you see one; remember
-    //    only the FIRST Ask; after the loop return that Ask if there was one.
-    //  * The enum is nested: write Decision::Kind::Deny, not Deny or
-    //    Decision::Deny.
-    (void)req;
-    return Decision::deny("not implemented", name());
+
+
+Decision PolicyChain::evaluate(const CommandRequest& req){
+    // an empty chain should deny by default
+    if (children_.empty()){
+        return Decision::deny("no policies configured", name());
+    }
+
+    Decision result = Decision::allow("all policies allowed the command", name());
+
+    // use a reference because unique_ptr cannot be copied
+    for (const auto& child : children_){
+        Decision d = child->evaluate(req);
+
+        // deny overrides everything, do not evaluate any later policies
+        if (d.kind == Decision::Kind::Deny){
+            return d;
+        }
+
+        // remember only the first Ask, continue in case a later policy denies
+        if (d.kind == Decision::Kind::Ask && result.kind == Decision::Kind::Allow){
+            result = std::move(d);
+        }
+    }
+
+    // return the first Ask unchanged, or chain's Allow if all allowed
+    return result;
 }

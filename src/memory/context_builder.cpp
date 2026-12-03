@@ -24,7 +24,7 @@ ContextPlan select_context(const std::vector<ContextItem>& items, std::size_t bu
         plan.total_tokens += item.tokens;
     }
 
-    // initially mark every message as kept
+ // initially mark every message as kept
     std::vector<bool> keep(n, true);
 
     // only build the heap if the conversation exceeds the budget
