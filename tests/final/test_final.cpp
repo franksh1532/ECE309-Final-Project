@@ -59,6 +59,14 @@
 // 19. single-node capacity, eviction, erase and reuse
 // 20. erase head, middle, tail, and last node
 // 21. clear, preserve stats, and reuse
+//
+//  --- MemoryIndex (BST) ---
+// 22. insert, find, duplicate rejection, in-order traversal and height
+// 23. remove a leaf and nodes with one left or right child
+// 24. remove a two-child root without losing the successor's right child
+// 25. remove successive roots until empty, including a left-only root
+// 26. empty tree behavior, clear twice, and reuse
+// 27. measure heights for 1,000 sequential and shuffled ids
 // ==============================================================================================
 // ==============================================================================================
 
@@ -355,6 +363,14 @@ TEST(index_ranking_and_ties) {
 // 20. erase head, middle, tail, and last node
 // 21. clear, preserve stats, and reuse
 //
+//  --- MemoryIndex (BST) ---
+// 22. insert, find, duplicate rejection, in-order traversal and height
+// 23. remove a leaf and nodes with one left or right child
+// 24. remove a two-child root without losing the successor's right child
+// 25. remove successive roots until empty, including a left-only root
+// 26. empty tree behavior, clear twice, and reuse
+// 27. measure heights for 1,000 sequential and shuffled ids
+//
 // ==============================================================================================
 // ==============================================================================================
 
@@ -649,6 +665,7 @@ TEST(lru_update_existing_key){
     CHECK_EQ(c.stats().hits, std::size_t{0});
     CHECK_EQ(c.stats().misses, std::size_t{0});
 
+
     const std::string* value = c.get(1);
     REQUIRE(value != nullptr);
     CHECK_EQ(*value, std::string("new"));
@@ -688,6 +705,7 @@ TEST(lru_zero_capacity){
     CHECK_EQ(c.stats().evictions, std::size_t{0});
 
     c.clear();  // clearing an empty cache must also be safe
+
     CHECK_EQ(c.stats().misses, std::size_t{2});
 }
 
@@ -718,8 +736,10 @@ TEST(lru_single_capacity){
     CHECK(c.keys_mru_to_lru().empty());
 
     c.put(3, 30);  // head and tail must both be valid after reuse
+
     CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{3}));
     const int* value = c.get(3);
+
     REQUIRE(value != nullptr);
     CHECK_EQ(*value, 30);
     CHECK_EQ(c.stats().evictions, std::size_t{1});
@@ -738,6 +758,7 @@ TEST(lru_erase_positions){
     for (int key = 1; key <= 5; ++key){
         c.put(key, key * 10);
     }
+
     CHECK_EQ(c.keys_mru_to_lru(), (std::vector<int>{5, 4, 3, 2, 1}));
 
     REQUIRE(c.erase(5));  // head
@@ -792,12 +813,217 @@ TEST(lru_clear_and_reuse){
     c.put("x", 10);
     c.put("y", 20);
     c.put("z", 30);  // verify eviction still works after clear
+    
     CHECK_EQ(c.keys_mru_to_lru(), (std::vector<std::string>{"z", "y"}));
     CHECK_EQ(c.stats().evictions, std::size_t{2});
     CHECK_EQ(c.stats().hits, std::size_t{1});
     CHECK_EQ(c.stats().misses, std::size_t{1});
 }
 
+
+
+// =========================================================================
+//
+//                  --- MEMORY INDEX (BST): 6 ADDITIONAL TESTS ---
+//
+// =========================================================================
+
+
+// ==========================================================
+//  TEST 22
+//  - insert into a known tree shape, reject a duplicate id
+//  - verify search, sorted traversal, count and height
+// ==========================================================
+TEST(bst_insert_find_and_height){
+    MemoryIndex t;
+    // known tree: 40 -> (20, 60), 20 -> (10, 30), 60 -> (null, 70),
+    // and 30 -> (25, null); the longest path has four nodes
+    for (std::uint64_t id : {40, 20, 60, 10, 30, 70, 25}){
+        REQUIRE(t.insert({id, "m" + std::to_string(id)}));
+    }
+    CHECK_EQ(t.size(), std::size_t{7});
+    CHECK_EQ(t.height(), std::size_t{4});  // longest path is 40, 20, 30, 25
+
+    CHECK(!t.insert({30, "replacement"}));  // duplicates must not modify records
+    CHECK_EQ(t.size(), std::size_t{7});
+    REQUIRE(t.find(30) != nullptr);
+    CHECK_EQ(t.find(30)->text, std::string("m30"));
+    CHECK(t.find(99) == nullptr);
+    CHECK(!t.remove(99));
+    CHECK_EQ(t.size(), std::size_t{7});
+
+    std::vector<std::uint64_t> ids;
+    t.for_each_in_order([&](const MemoryRecord& r){ ids.push_back(r.id); });
+    CHECK_EQ(ids, (std::vector<std::uint64_t>{10, 20, 25, 30, 40, 60, 70}));
+}
+
+
+// ==========================================================
+//  TEST 23
+//  - remove a leaf and nodes with only one child
+//  - test both a left-only child and a right-only child
+// ==========================================================
+TEST(bst_remove_leaf_and_one_child){
+    MemoryIndex t;
+    for (std::uint64_t id : {50, 30, 20, 70, 80, 90}){
+        REQUIRE(t.insert({id, std::to_string(id)}));
+    }
+
+    REQUIRE(t.remove(90));  // leaf
+    CHECK(t.find(90) == nullptr);
+    CHECK_EQ(t.size(), std::size_t{5});
+
+    REQUIRE(t.remove(30));  // only a left child (20)
+    CHECK(t.find(30) == nullptr);
+    REQUIRE(t.find(20) != nullptr);
+    CHECK_EQ(t.size(), std::size_t{4});
+
+    REQUIRE(t.remove(70));  // only a right child (80)
+    CHECK(t.find(70) == nullptr);
+    REQUIRE(t.find(80) != nullptr);
+    CHECK_EQ(t.size(), std::size_t{3});
+    CHECK_EQ(t.height(), std::size_t{2});
+
+    std::vector<std::uint64_t> ids;
+    t.for_each_in_order([&](const MemoryRecord& r){ ids.push_back(r.id); });
+    CHECK_EQ(ids, (std::vector<std::uint64_t>{20, 50, 80}));
+}
+
+
+// ==========================================================
+//  TEST 24
+//  - remove a root with two children
+//  - successor has a right child that must not be lost
+// ==========================================================
+TEST(bst_remove_root_successor_child){
+    MemoryIndex t;
+    for (std::uint64_t id : {50, 30, 80, 60, 90, 65}){
+        REQUIRE(t.insert({id, "m" + std::to_string(id)}));
+    }
+
+    REQUIRE(t.remove(50));  // successor = 60, with right child 65
+    CHECK(t.find(50) == nullptr);
+    CHECK_EQ(t.size(), std::size_t{5});
+    REQUIRE(t.find(60) != nullptr);
+    CHECK_EQ(t.find(60)->text, std::string("m60"));
+    REQUIRE(t.find(65) != nullptr);
+    CHECK_EQ(t.find(65)->text, std::string("m65"));
+
+    std::vector<std::uint64_t> ids;
+    t.for_each_in_order([&](const MemoryRecord& r){ ids.push_back(r.id); });
+    CHECK_EQ(ids, (std::vector<std::uint64_t>{30, 60, 65, 80, 90}));
+
+    // also test a successor that is the immediate right child of the root
+    MemoryIndex direct;
+    for (std::uint64_t id : {10, 5, 20, 25}){
+        REQUIRE(direct.insert({id, std::to_string(id)}));
+    }
+    REQUIRE(direct.remove(10));
+    CHECK_EQ(direct.size(), std::size_t{3});
+    ids.clear();
+    direct.for_each_in_order([&](const MemoryRecord& r){ ids.push_back(r.id); });
+    CHECK_EQ(ids, (std::vector<std::uint64_t>{5, 20, 25}));
+}
+
+
+// ==========================================================
+//  TEST 25
+//  - repeatedly remove the root of a one-sided tree
+//  - verify root updates, count and the final empty tree
+// ==========================================================
+TEST(bst_remove_roots_until_empty){
+    MemoryIndex t;
+    for (std::uint64_t id = 1; id <= 8; ++id){
+        REQUIRE(t.insert({id, std::to_string(id)}));
+    }
+
+    // ascending insertion creates a right-only chain
+    for (std::uint64_t id = 1; id <= 8; ++id){
+        REQUIRE(t.remove(id));
+        CHECK(t.find(id) == nullptr);
+        CHECK_EQ(t.size(), static_cast<std::size_t>(8 - id));
+        CHECK_EQ(t.height(), static_cast<std::size_t>(8 - id));
+    }
+    CHECK(!t.remove(8));
+    CHECK_EQ(t.size(), std::size_t{0});
+
+    // root with only a left child
+    REQUIRE(t.insert({2, "two"}));
+    REQUIRE(t.insert({1, "one"}));
+    REQUIRE(t.remove(2));
+    REQUIRE(t.find(1) != nullptr);
+    CHECK_EQ(t.size(), std::size_t{1});
+}
+
+
+// ==========================================================
+//  TEST 26
+//  - empty tree behavior, clear twice, then reuse the tree
+// ==========================================================
+TEST(bst_clear_and_reuse){
+    MemoryIndex t;
+    CHECK_EQ(t.size(), std::size_t{0});
+    CHECK_EQ(t.height(), std::size_t{0});
+    CHECK(t.find(1) == nullptr);
+    CHECK(!t.remove(1));
+
+    std::size_t visits = 0;
+    t.for_each_in_order([&](const MemoryRecord&){ ++visits; });
+    CHECK_EQ(visits, std::size_t{0});
+
+    for (std::uint64_t id : {3, 1, 4, 2}){
+        REQUIRE(t.insert({id, std::to_string(id)}));
+    }
+    t.clear();
+    t.clear();  // should not double free any nodes
+    CHECK_EQ(t.size(), std::size_t{0});
+    CHECK_EQ(t.height(), std::size_t{0});
+    CHECK(t.find(3) == nullptr);
+    t.for_each_in_order([&](const MemoryRecord&){ ++visits; });
+    CHECK_EQ(visits, std::size_t{0});
+
+    REQUIRE(t.insert({9, "new"}));
+    REQUIRE(t.find(9) != nullptr);
+    CHECK_EQ(t.find(9)->text, std::string("new"));
+    CHECK_EQ(t.size(), std::size_t{1});
+    CHECK_EQ(t.height(), std::size_t{1});
+}
+
+
+// ==========================================================
+//  TEST 27
+//  - compare heights of 1,000 sequential and shuffled ids
+//  - print both heights for the design log (spec section 8)
+// ==========================================================
+TEST(bst_sequential_vs_shuffled_height){
+    constexpr std::size_t n = 1000;
+    MemoryIndex sequential;
+    MemoryIndex shuffled;
+    std::vector<std::uint64_t> ids;
+    ids.reserve(n);
+
+    for (std::uint64_t id = 1; id <= n; ++id){
+        ids.push_back(id);
+        REQUIRE(sequential.insert({id, std::to_string(id)}));
+    }
+
+    std::mt19937 rng(309);  // fixed seed for reproducible insertion order
+    std::shuffle(ids.begin(), ids.end(), rng);
+    for (std::uint64_t id : ids){
+        REQUIRE(shuffled.insert({id, std::to_string(id)}));
+    }
+
+    const std::size_t sequential_height = sequential.height();
+    const std::size_t shuffled_height = shuffled.height();
+    std::printf("    [measurement] n=%zu: sequential BST height = %zu; shuffled BST height = %zu\n",
+                n, sequential_height, shuffled_height);
+
+    CHECK_EQ(sequential.size(), n);
+    CHECK_EQ(shuffled.size(), n);
+    CHECK_EQ(sequential_height, n);  // an unbalanced tree degenerates into a chain
+    CHECK(shuffled_height > 0);
+    CHECK(shuffled_height < sequential_height);
+}
 
 
 int main(int argc, char** argv) { return mt::run_all(argc, argv); }
