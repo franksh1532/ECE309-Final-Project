@@ -1,4 +1,4 @@
-# ECE 309: Data Structures and Object-Oriented Programming for Electrical and Computer Engineers · Final Project — Skills, Memory, and Command Policy
+# ECE 309: Data Structures and Object-Oriented Programming for Electrical and Computer Engineers · Final Project: Skills, Memory, & Command Policy
 
 **Final project for the course ECE 309: Data Structures and Object-Oriented Programming for Electrical and Computer Engineers at North Carolina State University.**
 
@@ -45,7 +45,7 @@ ctest --test-dir build-linux --output-on-failure
 - **11 end to end sessions:** scripted application behavior and integration checks.
 - **Performance measurements:** top-k versus full sorting, sequential versus shuffled BST height, and indexed versus linear search.
 
-To run the final test suite (ora specific component independently):
+To run the final test suite (or a specific component independently):
 ```sh
 ./build-linux/test_final
 ./build-linux/test_final graph_

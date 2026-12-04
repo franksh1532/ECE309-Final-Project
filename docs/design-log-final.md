@@ -1,9 +1,9 @@
 # Final Project Design Log
 
-**Author:** Hailey Franks
-**P2 code used:** My own
-**P3 code used:** My own
+**Author:** Hailey Franks  |  **P2 code used:** My own  |  **P3 code used:** My own
+
 **Tools used:** CMake, GNU C++, Ubuntu/WSL2, AddressSanitizer, UndefinedBehaviorSanitizer, Git, provided test framework
+
 **AI Use:** ChatGPT was used for reviewing the project specification, explaining the example code, helping with Ubuntu commands, and giving code comment suggestions. It also provided grammar/technical terminology suggestions for the comments, README, and design log. It assisted in helping debug my code by pointing to lines where errors were. ChatGPT did not rewrite my code to fix errors.
 
 
