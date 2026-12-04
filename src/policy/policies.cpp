@@ -7,9 +7,27 @@
 // Commands are simulated by the provided harness
 // =========================================================================
 
+
+// --------- 7.3 Restrictions ---------
+//
+// NOT ALLOWED:
+// (No restrictions)
+//
+// ALLOWED:
+// any STL
+//
+// ------------------------------------
+
+
+
+
 #include "policy/policies.h"
 
 #include <utility>
+
+
+
+
 
 // allowlist: allow only an exact match with a listed program
 AllowlistPolicy::AllowlistPolicy(const std::vector<std::string>& programs) : programs_(programs.begin(), programs.end()) {}

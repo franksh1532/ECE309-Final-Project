@@ -10,9 +10,25 @@
 //
 // =========================================================================
 
+
+// --------- 7.3 Restrictions ---------
+//
+// NOT ALLOWED:
+// std::list, std::deque, std::forward_list (even just including their headers); 
+// a std::vector you shift around to keep recency order
+//
+// ALLOWED:
+// std::unordered_map
+//
+// ------------------------------------
+
+
+
 // head_ is the MOST recently used node
 // tail_ is the LEAST recently used
 // the hash map & list refer to the same allocated nodes (specification 4.2)
+
+
 
 #pragma once
 #include <cstddef>

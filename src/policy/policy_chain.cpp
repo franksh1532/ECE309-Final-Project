@@ -7,9 +7,25 @@
 // & return the most restrictive decision
 // =========================================================================
 
+
+
+// --------- 7.3 Restrictions ---------
+//
+// NOT ALLOWED:
+// (No restrictions)
+//
+// ALLOWED:
+// any STL
+//
+// ------------------------------------
+
+
+
+
 #include "policy/policy_chain.h"
 
 #include <utility>
+
 
 
 

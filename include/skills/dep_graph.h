@@ -8,11 +8,31 @@
 // as well as reverse BFS for identifying dependent skills
 // =========================================================================
 
+
+
+
+// --------- 7.3 Restrictions ---------
+//
+// NOT ALLOWED:
+// graph libraries
+//
+// ALLOWED:
+// any STL container (unordered_map, vector, queue, ...) 
+// and std::sort for BFS ties
+//
+// ------------------------------------
+
+
+
+
 #pragma once
 #include <cstddef>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+
+
 
 class DepGraph {
 public:

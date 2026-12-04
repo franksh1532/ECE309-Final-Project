@@ -10,6 +10,23 @@
 //
 // =========================================================================
 
+
+
+
+// --------- 7.3 Restrictions ---------
+//
+// NOT ALLOWED:
+// sort, stable_sort, partial_sort, nth_element,
+// priority_queue, make_heap
+//
+// ALLOWED:
+// std::unordered_map, std::vector, your top_k
+//
+// ------------------------------------
+
+
+
+
 #include "skills/skill_index.h"
 #include "util/min_heap.h"
 #include "util/text.h"

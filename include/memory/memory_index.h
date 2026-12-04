@@ -6,6 +6,25 @@
 //
 // =========================================================================
 
+
+
+
+// --------- 7.3 Restrictions ---------
+//
+// NOT ALLOWED:
+// map, set, unordered_map, unordered_set (and multi- versions, or their headers);
+// a sorted std::vector of records
+//
+// ALLOWED:
+// std::function, std::vector for a traversal stack
+//
+// ------------------------------------
+
+
+
+
+
+
 // MemoryStore uses this unbalanced, pointer based BST for remember, forget, and ordered listing (specification 4.3.)
 // The public API is fixed 
 // Helpers operate on individual subtrees

@@ -8,6 +8,18 @@
 //
 // =========================================================================
 
+// --------- 7.3 Restrictions ---------
+//
+// NOT ALLOWED:
+// priority_queue, make_heap/push_heap/pop_heap/sort_heap, 
+// sort, stable_sort, partial_sort, nth_element, set/multiset, 
+// map/multimap
+//
+// ALLOWED:
+// std::vector, std::swap, std::reverse, std::pair
+//
+// ------------------------------------
+
 #pragma once
 #include <algorithm>
 #include <cstddef>

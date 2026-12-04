@@ -8,6 +8,24 @@
 //
 // =========================================================================
 
+
+
+// --------- 7.3 Restrictions ---------
+//
+// NOT ALLOWED:
+// map, set, unordered_map, unordered_set (and multi- versions, or their headers);
+// a sorted std::vector of records
+//
+// ALLOWED:
+// std::function, std::vector for a traversal stack
+//
+// ------------------------------------
+
+
+
+
+
+
 #include "memory/memory_index.h"
 
 #include <algorithm>

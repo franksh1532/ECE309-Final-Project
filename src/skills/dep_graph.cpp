@@ -8,6 +8,22 @@
 // BFS over reversed edges finds skills that depend on a given skill
 // =========================================================================
 
+
+
+// --------- 7.3 Restrictions ---------
+//
+// NOT ALLOWED:
+// graph libraries
+//
+// ALLOWED:
+// any STL container (unordered_map, vector, queue, ...) 
+// and std::sort for BFS ties
+//
+// ------------------------------------
+
+
+
+
 #include "skills/dep_graph.h"
 
 // added includes

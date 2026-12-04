@@ -8,6 +8,21 @@
 //
 // =========================================================================
 
+
+// --------- 7.3 Restrictions ---------
+//
+// NOT ALLOWED:
+// sort, stable_sort, partial_sort, nth_element, 
+// priority_queue, make_heap, set/multiset, map/multimap
+//
+// ALLOWED:
+// your MinHeap, std::vector
+//
+// ------------------------------------
+
+
+
+
 #include "memory/context_builder.h"
 #include "util/min_heap.h"
 

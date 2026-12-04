@@ -1,8 +1,5 @@
 TEMP TODOS:
-- create a proper README description
-
-- check all files for proper headers + descriptions
-
-- perform final cleanup/commenting on test suite for manual review
 
 - design log as a whole (i hate writing.)
+
+- improve the README with markdown and include a section regarding the design log
