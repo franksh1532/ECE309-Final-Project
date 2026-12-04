@@ -15,7 +15,6 @@ MiniHarness is a C++17 command line application that manages model conversations
 - **Skill management:** Search skill descriptions, resolve dependencies in dependency first order, detect cycles and missing requirements, and cache skill contents.
 
 
-
 ### Data structures and algorithms
 
 | Component | Implementation |
